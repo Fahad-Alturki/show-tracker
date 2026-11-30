@@ -9,7 +9,7 @@ const byName = (a, b) => a.name.localeCompare(b.name);
 const CHECK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 let S = ST.clean(null), view = 'home', detail = null, filter = 'all', confirmRm = null, busy = null, q = '', results = null;
-let installEvt = null, bgSync = false;
+let installEvt = null, bgSync = false, confirmOut = false, authBusy = null, authErr = null;
 const hasShows = () => Object.keys(S.shows).length > 0;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -57,7 +57,8 @@ async function byImdb(tt) { try { return await api('/lookup/shows?imdb=' + encod
 
 async function addShow(id, through, added = Date.now()) {
   if (S.shows[id]) return S.shows[id];
-  const full = await api('/shows/' + id + '?embed=episodes');
+  const w = wipes, full = await api('/shows/' + id + '?embed=episodes');
+  if (w !== wipes) throw new Error('signed out'); // the list was cleared while this was fetching
   const sh = full && pack(full);
   if (!sh) throw new Error('show not found');
   sh.added = added;
@@ -127,13 +128,83 @@ function alertsTxt() {
 // ---------- storage ----------
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => ST.save(S), 300); }
+function edited() { save(); syncSoon(); } // the user changed the list (sync's own changes and TVmaze refreshes only save)
+
+// ---------- sync ----------
+// The account holds the payload (shows and ticks as ±time). A sync merges it with this device's and pushes the union.
+let syncing = null, again = false, syncErr = false, lastSync = 0, syncT = null, wipes = 0;
+const fetching = new Set();
+const syncTxt = () => syncing || !lastSync && !syncErr ? 'Syncing…' : syncErr ? "Can't reach sync, saved on this device" : 'Synced ' + ago(lastSync);
+const showSync = () => { const el = $('[data-sync]'); if (el) el.textContent = syncTxt(); };
+function syncSoon() { clearTimeout(syncT); syncT = setTimeout(() => { syncT = null; syncNow(); }, 2000); }
+// One sync at a time; a call during one runs it once more afterwards. Resolves true when the device and the account match.
+function syncNow() {
+  if (!Cloud.ready || !Cloud.user()) return Promise.resolve(false);
+  if (syncing) { again = true; return syncing; }
+  syncing = (async () => {
+    let got;
+    try { do { again = false; got = await syncOnce(); } while (got && again); } finally { syncing = null; }
+    render();
+    if (got) addMissing(got);
+    return !!got;
+  })();
+  showSync();
+  return syncing;
+}
+// Pull, merge, apply; push when the account lacks something. Another device writing in between costs a retry (3 at most).
+// Returns [[id, t]] of shows the account lists and this device has no record of, or false.
+async function syncOnce() {
+  try {
+    for (let i = 0; i < 3; i++) {
+      const remote = await Cloud.pull(), u = Cloud.user(); // S is read only after this await, so no edit is missed
+      if (!u) throw new Cloud.SignedOut();
+      if (S.owner && S.owner !== u.id) wipe(); // another tab signed in as someone else: their list is never merged
+      const merged = ST.merge(ST.payload(S), remote && remote.data), missing = ST.apply(S, merged), rev = remote ? remote.rev : 0;
+      S.owner = u.id;
+      const same = remote && ST.sameDoc(merged, remote.data);
+      if (!same && !await Cloud.push(merged, rev)) continue; // another device wrote first: pull again
+      S.rev = same ? rev : rev + 1; lastSync = Date.now(); syncErr = false;
+      return missing.map(id => [id, merged.shows[id]]);
+    }
+    throw new Error('sync kept colliding');
+  } catch (e) {
+    if (e instanceof Cloud.SignedOut) toast('Your session ended. Sign in again to sync.'); else syncErr = true;
+    return false;
+  } finally { save(); }
+}
+// Fetched one at a time; a failure is retried next sync, since the account still lists the show.
+async function addMissing(list) {
+  const w = wipes;
+  for (const [id, t] of list) {
+    if (fetching.has(id) || w !== wipes) continue;
+    fetching.add(id);
+    try { await addShow(id, 0, t); render(); } catch {}
+    fetching.delete(id);
+  }
+}
+// Start this device from a blank list. Fetches still in flight see `wipes` change and drop their show.
+function wipe() { S = ST.clean(null); wipes++; undoFn = null; ST.save(S); }
+async function signIn(email, pw) {
+  const u = await Cloud.signIn(email, pw);
+  if (!u) throw new Error("Couldn't sign in. Try again.");
+  if (S.owner && S.owner !== u.id) wipe(); // a list left by another account is never merged
+  syncNow();
+}
+async function signOut() {
+  if (!await syncNow()) {
+    if (Cloud.user()) toast("Can't reach sync. Sign out when you're back online so your latest changes aren't lost."); // else: session ended, already said
+    confirmOut = false; render(); return;
+  }
+  clearTimeout(syncT); syncT = null;
+  await Cloud.signOut(); wipe(); confirmOut = false; render();
+}
 
 // ---------- edits ----------
 // Watched is a signed time (see core.js): +now = watched, -now = unwatched. Never delete a key, or the unwatch can't sync.
-function toggle(ep) { S.watched[ep] = ST.isW(S, ep) ? -Date.now() : Date.now(); save(); render(); }
-function upto(id, ep) { const sh = S.shows[id], i = sh.eps.findIndex(e => e.id === ep), t = Date.now(); sh.eps.slice(0, i + 1).filter(e => aired(e)).forEach(e => S.watched[e.id] = t); save(); render(); }
-function season(id, s, on) { const t = on ? Date.now() : -Date.now(); S.shows[id].eps.filter(e => e.s === s && aired(e)).forEach(e => S.watched[e.id] = t); save(); render(); }
-function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; render(); window.scrollTo(0, 0); }
+function toggle(ep) { S.watched[ep] = ST.isW(S, ep) ? -Date.now() : Date.now(); edited(); render(); }
+function upto(id, ep) { const sh = S.shows[id], i = sh.eps.findIndex(e => e.id === ep), t = Date.now(); sh.eps.slice(0, i + 1).filter(e => aired(e)).forEach(e => S.watched[e.id] = t); edited(); render(); }
+function season(id, s, on) { const t = on ? Date.now() : -Date.now(); S.shows[id].eps.filter(e => e.s === s && aired(e)).forEach(e => S.watched[e.id] = t); edited(); render(); }
+function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; confirmOut = false; authErr = null; render(); window.scrollTo(0, 0); }
 function exportBackup() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'}));
@@ -149,7 +220,7 @@ async function restoreBackup(file) {
     for (const [id, r] of Object.entries(b.shows)) S.shows[id] ||= r;
     Object.assign(S.notified, b.notified);
     ST.apply(S, ST.merge(ST.payload(S), ST.payload(b)));
-    save(); go('shows'); toast(`Restored ${n} shows from the backup.`);
+    edited(); go('shows'); toast(`Restored ${n} shows from the backup.`);
   } catch (e) { toast("Couldn't restore: " + e.message); }
 }
 
@@ -217,7 +288,8 @@ function showsV() {
     : '<p class="empty">No shows here.</p>'}
   <section><div class="sec"><h2>Backup</h2><span class="k">Move your list between phone and PC</span></div>
     <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" accept=".json,application/json"></label></div>
-    <p class="sub">Each device keeps its own list. Restoring merges the backup into this device's list.</p></section>`;
+    <p class="sub">${Cloud.user() ? 'Your list syncs to your account. A backup is a copy you keep yourself.'
+      : "Each device keeps its own list. Restoring merges the backup into this device's list."}</p></section>`;
 }
 function seasonH(sh, s) {
   const eps = sh.eps.filter(e => e.s === s), a = eps.filter(e => aired(e)), w = a.filter(e => ST.isW(S, e.id)).length;
@@ -256,15 +328,45 @@ function addV() {
   <form class="search" id="sf"><input id="q" type="search" value="${esc(q)}" placeholder="Show name or IMDb link" autocomplete="off" aria-label="Show name or IMDb link"><button class="pri">Search</button></form>
   ${results === 'busy' ? '<p class="sub">Searching…</p>' : results === null ? '' : results.length ? results.map(resH).join('') : '<p class="empty">No matches. Try the original title or the IMDb ID.</p>'}`;
 }
+const errH = f => authErr?.form === f ? `<p class="err" role="alert">${esc(authErr.msg)}</p>` : '';
+function accountV() {
+  const head = '<div class="head"><div><h1>Account</h1>';
+  if (!Cloud.ready) return `${head}<p class="sub">Sync isn't set up on this copy of the app.</p></div></div>`;
+  const u = Cloud.user();
+  if (!u) return `${head}</div></div>
+    ${S.owner ? '<p class="note">Your session ended. Sign in again to sync. Your list is still on this device.</p>' : ''}
+    ${isIOS && !standalone() ? '<p class="note">On iPhone, sign in inside the Home Screen app. It keeps its own storage.</p>' : ''}
+    <form class="form" id="signin" method="post">
+      <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="pri"${authBusy ? ' disabled' : ''}>${authBusy ? 'Signing in…' : 'Sign in'}</button>${errH('signin')}</form>
+    <p class="sub">Accounts are invite-only. <a href="privacy.html">Privacy</a></p>`;
+  return `${head}<p class="sub">Signed in as ${esc(u.email)}</p></div></div>
+  <section><div class="sec"><h2>Sync</h2></div>
+    <p data-sync role="status">${esc(syncTxt())}</p>
+    <div class="acts"><button data-act="sync">Sync now</button>${confirmOut ? '' : '<button data-act="outask">Sign out</button>'}</div>
+    ${confirmOut ? `<div class="note"><span>Your list leaves this device. It stays in your account.</span>
+      <span class="acts"><button class="red" data-act="out">Sign out</button><button data-act="outno">Cancel</button></span></div>` : ''}</section>
+  <section><div class="sec"><h2>Change password</h2></div>
+    <form class="form" id="pw" method="post"><label for="newpw">New password</label>
+      <input id="newpw" name="new-password" type="password" autocomplete="new-password" minlength="12" required>
+      <button${authBusy ? ' disabled' : ''}>${authBusy ? 'Saving…' : 'Change password'}</button>${errH('pw')}</form>
+    <p class="sub"><a href="privacy.html">Privacy</a></p></section>`;
+}
 function render() {
   const n = waitingCount(), cur = view === 'detail' ? 'shows' : view;
-  $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0]].map(([v, l, c]) =>
+  $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0], ['account', 'Account', 0]].map(([v, l, c]) =>
     `<button data-act="go" data-v="${v}" aria-current="${cur === v}"><span>${l}</span>${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
   $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
     ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
     ${installEvt ? '<button data-act="install">Install app</button>' : ''}
     <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>`;
-  $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV}[view] || homeV)();
+  // A sync or a check can re-render mid-word: keep what's typed in the fields, and the focus.
+  const typed = [...$('#main').querySelectorAll('input[id]:not([type=file])')].map(i => [i.id, i.value]);
+  const foc = document.activeElement?.matches('#main input[id]') && document.activeElement.id;
+  $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV, account: accountV}[view] || homeV)();
+  for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
+  if (foc) document.getElementById(foc)?.focus({preventScroll: true});
   document.title = n ? `(${n}) Show Tracker` : 'Show Tracker';
   navigator.setAppBadge?.(n)?.catch(() => {});
 }
@@ -290,10 +392,18 @@ document.addEventListener('click', async ev => {
     else if (a === 'filter') { filter = b.dataset.v; render(); }
     else if (a === 'refresh') refreshAll();
     else if (a === 'refresh1') { busy = {done: 0, total: 1, label: 'Refreshing'}; render(); await refreshShow(S.shows[detail]); busy = null; save(); render(); }
-    else if (a === 'add') { b.disabled = true; b.textContent = 'Adding…'; const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0); go('detail', sh.id); }
+    else if (a === 'add') {
+      b.disabled = true; b.textContent = 'Adding…';
+      const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0);
+      syncSoon(); navigator.storage?.persist?.().catch(() => {}); go('detail', sh.id);
+    }
     else if (a === 'rmask') { confirmRm = detail; render(); }
     else if (a === 'rmno') { confirmRm = null; render(); }
-    else if (a === 'rm') { delete S.shows[detail]; S.gone[detail] = Date.now(); save(); go('shows'); }
+    else if (a === 'rm') { delete S.shows[detail]; S.gone[detail] = Date.now(); edited(); go('shows'); }
+    else if (a === 'sync') syncNow();
+    else if (a === 'outask') { confirmOut = true; render(); $('[data-act=out]').focus(); }
+    else if (a === 'outno') { confirmOut = false; render(); $('[data-act=outask]').focus(); }
+    else if (a === 'out') { b.disabled = true; await signOut(); }
     else if (a === 'alerts') enableAlerts();
     else if (a === 'install') { const e = installEvt; installEvt = null; await e?.prompt(); render(); }
     else if (a === 'export') exportBackup();
@@ -302,7 +412,18 @@ document.addEventListener('click', async ev => {
 document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role=button]')) { ev.preventDefault(); ev.target.click(); } });
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
-  if (ev.target.id !== 'sf') return;
+  const f = ev.target;
+  if (f.id === 'signin' || f.id === 'pw') {
+    const d = new FormData(f);
+    authBusy = f.id; authErr = null; render();
+    try {
+      if (f.id === 'signin') await signIn(d.get('email').trim(), d.get('password'));
+      else { await Cloud.changePassword(d.get('new-password')); const i = $('#newpw'); if (i) i.value = ''; toast('Password changed.'); }
+    } catch (e) { authErr = {form: f.id, msg: e.message}; } // Cloud's errors are written to be shown as they are
+    authBusy = null; render();
+    return;
+  }
+  if (f.id !== 'sf') return;
   q = $('#q').value.trim(); if (!q) return;
   results = 'busy'; render();
   try {
@@ -316,21 +437,27 @@ document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.targ
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
 addEventListener('appinstalled', () => { installEvt = null; render(); });
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || busy) return;
-  const d = await ST.load(); // the background check may have updated the list while the app was away
-  if (d && d.saved > S.saved) S = ST.clean(d);
-  render();
-  if (Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+  if (document.visibilityState !== 'visible') { if (syncT) { clearTimeout(syncT); syncT = null; syncNow(); } return; } // going away: push now
+  if (!busy) {
+    const d = await ST.load(); // the background check may have updated the list while the app was away
+    if (d && d.saved > S.saved) S = ST.clean(d);
+    render();
+    if (Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+  }
+  syncNow();
 });
 
 // ---------- start ----------
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 S = ST.clean(await ST.load());
 render();
+syncNow();
 if (alertsOK()) setupBg().then(ok => { bgSync = ok; render(); });
 if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
 setInterval(() => {
-  if (document.visibilityState !== 'visible' || busy) return;
-  if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll(); else if (view === 'home') render();
+  if (document.visibilityState !== 'visible') return;
+  if (Date.now() - lastSync > 5 * 6e4) syncNow();
+  if (busy) return;
+  if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll(); else if (view === 'home') render(); else showSync();
 }, 60e3);
 })().catch(e => { document.getElementById('main').textContent = 'Show Tracker failed to start: ' + e.message; });

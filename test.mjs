@@ -161,4 +161,20 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual(W.watched, {1: 5});
 }
 
+// ---- sameDoc: the sync loop pushes only when the merge added something to the account's doc
+{
+  assert.equal(ST.sameDoc({shows: {1: 5, 2: -6}, watched: {3: 1}}, {v: 2, watched: {3: 1}, shows: {2: -6, 1: 5}}), true); // key order, v ignored
+  assert.equal(ST.sameDoc({shows: {1: 5}, watched: {}}, {shows: {1: -5}, watched: {}}), false);       // sign differs
+  assert.equal(ST.sameDoc({shows: {}, watched: {1: 2}}, {shows: {}, watched: {1: 3}}), false);        // time differs
+  assert.equal(ST.sameDoc({shows: {1: 5}, watched: {}}, {shows: {1: 5, 2: 1}, watched: {}}), false);  // extra key in b
+  assert.equal(ST.sameDoc({shows: {1: 5, 2: 1}, watched: {}}, {shows: {1: 5}, watched: {}}), false);  // extra key in a
+  assert.equal(ST.sameDoc({shows: {}, watched: {1: 1}}, {shows: {1: 1}, watched: {}}), false);        // same key, other map
+  assert.equal(ST.sameDoc({shows: {}, watched: {5: 1}}, {shows: {}, watched: {5: '1'}}), false);      // no type coercion
+  assert.equal(ST.sameDoc(ST.merge(null, null), null), true);                                         // missing = empty
+  assert.equal(ST.sameDoc({shows: {}, watched: {}}, {shows: {1: 1}}), false);
+  const d = {v: 2, shows: {1: 5, 4: -9}, watched: {7: -3, 8: 2}};
+  assert.equal(ST.sameDoc(ST.merge(d, null), d), true);
+  assert.equal(ST.sameDoc(ST.merge({watched: {9: 1}}, d), d), false);  // the device had a tick the account lacks
+}
+
 console.log('ok');

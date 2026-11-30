@@ -98,7 +98,15 @@ summary .k{flex:1}
 .d{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
 .link{background:none;border:0;color:var(--blue);padding:0 0 0 8px;min-height:0;font-size:13px}
 .search{display:flex;gap:8px;margin-bottom:12px}
-.search input{flex:1;font-size:16px;min-height:46px;border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--bg)}
+.search input{flex:1}
+.search input,.form input{font-size:16px;min-height:46px;border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--bg)}
+.form{display:grid;gap:6px;max-width:420px;margin-bottom:16px}
+.form label{font-weight:600;font-size:15px}
+.form input+label{margin-top:8px}
+.form button{justify-self:start;margin-top:10px}
+.err{color:var(--red);font-weight:600;margin:4px 0 0}
+.acts+.note{margin-top:16px}
+.sub a{color:var(--blue)}
 .res{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .res .poster{padding:4px}
 .res .poster .t{font-size:11px}
@@ -107,7 +115,7 @@ summary .k{flex:1}
 .toast:empty{display:none}
 .toast button{min-height:34px;background:none;border-color:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg)}
 @media(max-width:760px){
-.app{grid-template-columns:minmax(0,1fr)}
+.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
 .side{height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 16px 10px;gap:8px 12px;z-index:5}
 .bars{width:100%;height:5px}
 .brand{font-size:22px;margin:0}

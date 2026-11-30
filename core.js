@@ -82,6 +82,12 @@ self.ST = (() => {
     return out;
   }
 
+  // Two sync docs hold the same entries, in any key order (a missing map counts as empty).
+  const sameDoc = (a, b) => ['shows', 'watched'].every(k => {
+    const x = obj(obj(a)[k]), y = obj(obj(b)[k]), ks = Object.keys(x);
+    return ks.length === Object.keys(y).length && ks.every(i => x[i] === y[i]);
+  });
+
   // Make the local state match a sync doc. Returns ids of shows the doc wants that we have no record of (to fetch).
   function apply(S, doc) {
     const need = [];
@@ -113,5 +119,5 @@ self.ST = (() => {
     try { if (self.caches) await (await caches.open('show-tracker-data')).put(KEY(), new Response(body, {headers: {'content-type': 'application/json'}})); } catch {}
     try { self.localStorage?.setItem('show-tracker-state', body); } catch {}
   }
-  return {pad, code, aired, okImg, pack, isW, fresh, clean, payload, merge, apply, lines, load, save};
+  return {pad, code, aired, okImg, pack, isW, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
 })();
