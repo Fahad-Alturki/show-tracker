@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Show Tracker</title>
+<meta name="theme-color" content="#101115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Shows">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday tool: quick to scan, calm, nothing to learn
+   IDEA a printed TV listings guide: condensed programme names, hanging dates, test-card colour bars as the masthead
+   PICTURE the tool itself: posters of what's ready to watch, then the listings of what airs next
+   COLOUR white / near-black ground, near-black side band in both themes, signal red for new, cobalt for upcoming, colour bars
+   TYPE Barlow Condensed 700 for names and dates + Inter for text
+   LAYOUT PC: side band + main column; phone: slim top bar, bottom tab bar, one column */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121317);--ink:light-dark(#121317,#f1f1ee);--mute:light-dark(#5d6068,#a3a6ad);--line:light-dark(#e3e3e6,#2a2c33);--panel:light-dark(#f3f3f5,#1b1c22);--red:#e0352b;--blue:light-dark(#2350ff,#8098ff);--side:#101115}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.cond{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4vw,46px);text-wrap:balance}
+h2{font-size:26px}
+h3{font-size:24px}
+button,input,select{font:inherit;color:inherit}
+button,.filebtn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:40px;padding:0 14px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.filebtn:hover{border-color:var(--mute)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,[role=button]:focus-visible,.filebtn:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.red{background:var(--red);border-color:var(--red);color:#fff}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+.side{background:var(--side);color:#f1f1ee;padding:20px 16px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100svh}
+.bars{height:10px;border-radius:2px;background:linear-gradient(90deg,#c8c8c8 0 14.3%,#e6c200 0 28.6%,#00b4c8 0 42.9%,#19b34a 0 57.1%,#c21fb8 0 71.4%,#e0352b 0 85.7%,#2350ff 0)}
+.brand{font-size:28px;margin:10px 0 18px;color:#fff}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{background:none;border:0;color:#c9cad0;justify-content:space-between;font-size:16px;min-height:44px}
+.nav button[aria-current=true]{background:#24262e;color:#fff}
+.n{font-size:13px;background:var(--red);color:#fff;border-radius:99px;padding:1px 8px}
+.foot{margin-top:auto;font-size:13px;color:#a3a6ad;display:grid;gap:10px}
+.foot a{color:#c9cad0}
+.foot button{background:#24262e;border-color:#33353e;color:#fff}
+.meter{height:4px;background:color-mix(in srgb,var(--mute) 35%,transparent);border-radius:2px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--red);transition:width .3s}
+main{padding:28px clamp(16px,4vw,48px) 72px;max-width:1240px;width:100%}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:24px}
+.sub{color:var(--mute);margin:6px 0 0}
+section+section{margin-top:40px}
+.sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:16px}
+.k{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 16px}
+.card{display:grid;gap:6px;align-content:start}
+.poster{aspect-ratio:2/3;border-radius:6px;background:hsl(var(--h) 42% 30%);display:flex;align-items:end;padding:10px;color:#fff;position:relative;overflow:hidden;cursor:pointer}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.poster .t{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;line-height:1;text-wrap:balance}
+.tag{position:absolute;z-index:1;top:8px;left:8px;background:var(--red);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px}
+.bar{position:absolute;z-index:1;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.55)}
+.bar i{display:block;height:100%;background:var(--red)}
+.name{font-weight:600;font-size:15px;line-height:1.25}
+.nm{background:none;border:0;padding:0;min-height:0;font-size:16px;text-align:left;border-radius:0;justify-content:flex-start}
+.ep{font-size:14px;color:var(--mute)}
+.more{font-size:13px;color:var(--red);font-weight:600}
+.watch{font-size:14px}
+.row{display:grid;grid-template-columns:104px 48px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.row .poster{padding:4px}
+.row .poster .t{font-size:11px}
+.when{font-family:'Barlow Condensed',sans-serif;font-weight:700;line-height:1}
+.when b{display:block;font-size:30px;white-space:nowrap}
+.when small{font:500 13px/1.3 Inter,sans-serif;color:var(--mute);white-space:nowrap}
+.chip{white-space:nowrap;font-size:13px;font-weight:600;color:var(--blue);border:1px solid currentColor;border-radius:99px;padding:3px 10px}
+.chip.now{color:var(--red)}
+.pills,.acts{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border-radius:99px;min-height:36px;font-weight:500;background:none}
+.pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.empty{padding:24px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);margin:0}
+.note{background:var(--panel);border-radius:10px;padding:14px 16px;margin:0 0 24px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.back{background:none;border:0;padding:0;min-height:36px;color:var(--blue)}
+.hero{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start;margin:8px 0 28px}
+.facts{color:var(--mute);margin:10px 0 16px}
+.acts a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;font-weight:600;font-size:15px}
+details.season{border-top:2px solid var(--ink)}
+details.season>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 0;cursor:pointer}
+details.season>summary::-webkit-details-marker{display:none}
+summary .k{flex:1}
+.epr{display:grid;grid-template-columns:40px 66px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.epr.future{color:var(--mute)}
+.tick{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;color:var(--mute)}
+.tick[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.d{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.link{background:none;border:0;color:var(--blue);padding:0 0 0 8px;min-height:0;font-size:13px}
+.search{display:flex;gap:8px;margin-bottom:12px}
+.search input{flex:1;font-size:16px;min-height:46px;border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--bg)}
+.res{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.res .poster{padding:4px}
+.res .poster .t{font-size:11px}
+.imp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.imp label{display:flex;align-items:center;gap:12px;cursor:pointer}
+.imp input{width:20px;height:20px;accent-color:var(--red)}
+.imp select{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font-size:15px}
+.filebtn input{display:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;font-size:14px;width:max-content;max-width:min(92vw,560px);z-index:9;display:flex;gap:12px;align-items:center}
+.toast:empty{display:none}
+.toast button{min-height:34px;background:none;border-color:color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg)}
+@media(max-width:760px){
+.app{grid-template-columns:minmax(0,1fr)}
+.side{height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 16px 10px;gap:8px 12px;z-index:5}
+.bars{width:100%;height:5px}
+.brand{font-size:22px;margin:0}
+.nav{position:fixed;left:0;right:0;bottom:0;flex-direction:row;gap:4px;background:var(--side);padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #24262e;z-index:6}
+.nav button{flex:1;justify-content:center;font-size:14px;min-height:48px;padding:0 6px}
+.foot{display:none}
+main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+.row{grid-template-columns:72px 40px minmax(0,1fr)}
+.row .chip{grid-column:3;justify-self:start}
+.when b{font-size:24px}
+.hero{grid-template-columns:120px minmax(0,1fr);gap:16px}
+.epr{grid-template-columns:40px 58px minmax(0,1fr)}
+.epr .d{grid-column:3;text-align:left}
+.res{grid-template-columns:44px minmax(0,1fr)}
+.res .acts{grid-column:2}
+}
+@media(prefers-reduced-motion:no-preference){.card{animation:rise .3s ease both}@keyframes rise{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div class="bars"></div>
+    <div class="brand cond">Show Tracker</div>
+    <div class="nav" id="nav"></div>
+    <div class="foot" id="foot"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="core.js"></script>
+<script>
+(async () => {
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const {code, aired, pack} = ST;
+const DAY = 864e5;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rtf = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
+const byName = (a, b) => a.name.localeCompare(b.name);
+const CHECK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// Shows Fahad has mentioned. t: 'all' = everything aired is seen, number = seen through that season.
+// imdb ids are checked against the returned name; a mismatch falls back to a name search.
+const SEED = [
+  ['Dexter: Resurrection', null, 1], ['The Bear', 'tt14452776', 4], ['From', 'tt9813792', 3],
+  ['Silo', 'tt14688458', 2], ['Slow Horses', 'tt5875444', 5], ['South Park', 'tt0121955', 28],
+  ['House of the Dragon', 'tt11198330', 'all'], ['A Knight of the Seven Kingdoms', null, 'all'],
+  ['Invincible', 'tt6741278', 'all'], ['The Witcher', 'tt5180504', 'all'], ['Severance', 'tt11280740', 'all'],
+  ['Fallout', 'tt12637874', 'all'], ['Wednesday', 'tt13443470', 'all'], ['3 Body Problem', 'tt13016388', 'all'],
+  ['Black Mirror', 'tt2085059', 'all'], ['Rick and Morty', 'tt2861424', 'all'], ['Peaky Blinders', 'tt2442560', 'all'],
+  ['The Boys', 'tt1190634', 'all'], ['Gen V', 'tt13159924', 'all'], ['Peacemaker', 'tt13146488', 'all'],
+  ['The Penguin', 'tt15435876', 'all'], ['Alice in Borderland', 'tt10795658', 'all'], ['Squid Game', 'tt10919420', 'all'],
+  ['Game of Thrones', 'tt0944947', 'all'], ['Lost', 'tt0411008', 'all'], ['Vikings', 'tt2306299', 'all'],
+  ['Dexter', 'tt0773262', 'all'], ['Breaking Bad', 'tt0903747', 'all'], ['Better Call Saul', 'tt3032476', 'all'],
+  ['Narcos', 'tt2707408', 'all'], ['Mr. Robot', 'tt4158110', 'all'], ['Ozark', 'tt5071412', 'all'],
+  ['Modern Family', 'tt1442437', 'all'], ['Friends', 'tt0108778', 'all'], ['The Office', 'tt0386676', 'all'],
+  ['Brooklyn Nine-Nine', 'tt2467372', 'all'], ['The Mentalist', 'tt1196946', 'all'], ['Chernobyl', 'tt7366338', 'all'],
+  ['Band of Brothers', 'tt0185906', 'all']
+].map(([n, imdb, t]) => ({n, imdb, t}));
+
+const blank = () => ({v: 1, shows: {}, watched: {}, notified: {}, lastCheck: 0, saved: 0});
+let S = blank(), view = 'home', detail = null, filter = 'all', confirmRm = null, busy = null, q = '', results = null;
+let installEvt = null, bgSync = false;
+const pick = SEED.map(() => true), seen = SEED.map(s => String(s.t));
+const hasShows = () => Object.keys(S.shows).length > 0;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+// ---------- time ----------
+function dayDiff(t) { const a = new Date(t), b = new Date(); a.setHours(0,0,0,0); b.setHours(0,0,0,0); return Math.round((a - b) / DAY); }
+function rel(t) { const d = dayDiff(t); return Math.abs(d) <= 45 ? rtf.format(d, 'day') : rtf.format(Math.round(d / 30.4), 'month'); }
+function ago(t) { const m = Math.round((t - Date.now()) / 6e4); return Math.abs(m) < 60 ? rtf.format(m, 'minute') : Math.abs(m) < 1440 ? rtf.format(Math.round(m / 60), 'hour') : rtf.format(Math.round(m / 1440), 'day'); }
+const fmtDate = a => new Date(a).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+
+// ---------- derived lists ----------
+function toWatch() {
+  return Object.values(S.shows).map(sh => {
+    const u = sh.eps.filter(e => aired(e) && !S.watched[e.id]);
+    return u.length ? {sh, first: u[0], count: u.length, latest: Math.max(...u.map(e => Date.parse(e.a)))} : null;
+  }).filter(Boolean).sort((a, b) => b.latest - a.latest);
+}
+const nextDated = sh => sh.eps.find(e => e.a && !aired(e));
+function upcoming() {
+  return Object.values(S.shows).map(sh => { const e = nextDated(sh); return e ? {sh, e, t: Date.parse(e.a)} : null; })
+    .filter(Boolean).sort((a, b) => a.t - b.t);
+}
+const counts = sh => { const a = sh.eps.filter(e => aired(e)); return {a: a.length, w: a.filter(e => S.watched[e.id]).length}; };
+const waitingCount = () => toWatch().reduce((a, x) => a + x.count, 0);
+function statusTxt(sh) {
+  if (sh.status === 'Ended') return 'Ended';
+  const nx = nextDated(sh);
+  if (nx) return 'Next ' + new Date(nx.a).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
+  return sh.status === 'Running' ? 'Returning, no date' : sh.status === 'In Development' ? 'In development' : 'Future unclear';
+}
+
+// ---------- TVmaze ----------
+async function call(path, tries = 3) {
+  let r;
+  try { r = await fetch('https://api.tvmaze.com' + path); } catch { throw new Error('no connection to TVmaze'); }
+  if (r.status === 404) return null;
+  if (r.status === 429 && tries > 1) { await sleep(5000); return call(path, tries - 1); }
+  if (!r.ok) throw new Error('TVmaze answered ' + r.status);
+  return r.json();
+}
+// One request at a time, ~0.55 s apart: TVmaze allows about 20 calls per 10 s.
+let queue = Promise.resolve();
+function api(path) { const r = queue.then(() => call(path)); queue = r.catch(() => {}).then(() => sleep(550)); return r; }
+async function byImdb(tt) { try { return await api('/lookup/shows?imdb=' + encodeURIComponent(tt)); } catch { return null; } }
+
+async function addShow(id, through) {
+  if (S.shows[id]) return S.shows[id];
+  const full = await api('/shows/' + id + '?embed=episodes');
+  if (!full) throw new Error('show not found');
+  const sh = {...pack(full), added: Date.now()};
+  S.shows[id] = sh;
+  for (const e of sh.eps) if (aired(e)) {
+    S.notified[e.id] = 1; // never alert about the backlog that existed when the show was added
+    if (through === 'all' || (through > 0 && e.s <= through)) S.watched[e.id] = 1;
+  }
+  save();
+  return sh;
+}
+async function refreshShow(sh) {
+  const full = await api('/shows/' + sh.id + '?embed=episodes');
+  if (full && S.shows[sh.id]) S.shows[sh.id] = {...pack(full), added: sh.added};
+}
+async function refreshAll() {
+  if (busy || !hasShows()) return;
+  // ponytail: ended shows re-checked weekly only; use TVmaze /updates/shows if the list grows past ~150
+  const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY);
+  busy = {done: 0, total: list.length, label: 'Checking for new episodes'}; render();
+  let fails = 0;
+  for (const sh of list) { try { await refreshShow(sh); } catch { fails++; } busy.done++; prog(); }
+  S.lastCheck = Date.now(); busy = null;
+  const f = ST.fresh(S); for (const x of f) S.notified[x.e.id] = 1;
+  save(); render(); notify(f);
+  if (fails) toast(fails === list.length ? "Couldn't reach TVmaze. Check your connection." : `Couldn't update ${fails} show${fails > 1 ? 's' : ''}; they'll be retried next check.`);
+}
+
+// ---------- alerts ----------
+const alertsOK = () => 'Notification' in window && Notification.permission === 'granted';
+async function swReg() {
+  if (!('serviceWorker' in navigator) || !isSecureContext) return null;
+  return Promise.race([navigator.serviceWorker.ready, sleep(3000).then(() => null)]).catch(() => null);
+}
+async function notify(f) {
+  if (!f.length || !alertsOK()) return;
+  const reg = await swReg();
+  for (const body of ST.lines(f)) {
+    try { reg ? await reg.showNotification('Show Tracker', {body, icon: 'icon-192.png', badge: 'icon-192.png'}) : new Notification('Show Tracker', {body, icon: 'icon-192.png'}); } catch {}
+  }
+}
+async function setupBg() {
+  try {
+    const reg = await swReg();
+    if (!reg || !('periodicSync' in reg)) return false;
+    const st = await navigator.permissions.query({name: 'periodic-background-sync'});
+    if (st.state !== 'granted') return false;
+    await reg.periodicSync.register('check-episodes', {minInterval: 6 * 3600e3});
+    return true;
+  } catch { return false; }
+}
+async function enableAlerts() {
+  if (!('Notification' in window)) { toast(isIOS ? 'On iPhone, add the app to your Home Screen first, then turn on alerts from there.' : "This browser can't show notifications."); return; }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { toast('Notifications are blocked. Allow them for this site in your browser settings.'); render(); return; }
+  bgSync = await setupBg(); render();
+  toast(bgSync ? 'Alerts on, with background checks.' : 'Alerts on. They fire when the app checks, which happens while it is open.');
+}
+function alertsTxt() {
+  if (!('Notification' in window)) return isIOS && !standalone() ? 'Alerts need the Home Screen app' : 'Alerts not supported here';
+  if (Notification.permission === 'denied') return 'Alerts blocked in browser settings';
+  if (Notification.permission !== 'granted') return '';
+  return bgSync ? 'Alerts on · background checks on' : 'Alerts on while the app is open';
+}
+
+// ---------- storage ----------
+let saveT;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => ST.save(S), 300); }
+
+// ---------- edits ----------
+function toggle(ep) { S.watched[ep] ? delete S.watched[ep] : (S.watched[ep] = 1); save(); render(); }
+function upto(id, ep) { const sh = S.shows[id], i = sh.eps.findIndex(e => e.id === ep); sh.eps.slice(0, i + 1).filter(e => aired(e)).forEach(e => S.watched[e.id] = 1); save(); render(); }
+function season(id, s, on) { S.shows[id].eps.filter(e => e.s === s && aired(e)).forEach(e => on ? (S.watched[e.id] = 1) : delete S.watched[e.id]); save(); render(); }
+function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; render(); window.scrollTo(0, 0); }
+function exportBackup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'}));
+  a.download = `show-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function restoreBackup(file) {
+  try {
+    const d = JSON.parse(await file.text());
+    if (!d || typeof d.shows !== 'object') throw new Error('not a Show Tracker backup');
+    // Merge: shows from the backup are added or updated, watched ticks from both are kept.
+    Object.assign(S.shows, d.shows); Object.assign(S.watched, d.watched || {}); Object.assign(S.notified, d.notified || {});
+    save(); go('shows'); toast(`Restored ${Object.keys(d.shows).length} shows from the backup.`);
+  } catch (e) { toast("Couldn't restore: " + e.message); }
+}
+
+// ---------- views ----------
+const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+function posterH(sh, extra = '', big = false) {
+  const src = big ? (sh.imgL || sh.img) : sh.img;
+  return `<div class="poster" style="--h:${hue(sh.name)}" data-act="open" data-id="${esc(sh.id)}" role="button" tabindex="0" aria-label="Open ${esc(sh.name)}">
+    <span class="t">${esc(sh.name)}</span>${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}${extra}</div>`;
+}
+const progH = () => busy ? `<div data-prog><div class="k">${esc(busy.label)} · ${busy.done}/${busy.total}</div><div class="meter"><i style="width:${busy.total ? busy.done / busy.total * 100 : 0}%"></i></div></div>` : '';
+function prog() { document.querySelectorAll('[data-prog]').forEach(el => el.outerHTML = progH()); }
+const checkedTxt = () => S.lastCheck ? `Checked ${ago(S.lastCheck)}` : 'Not checked yet';
+function setupNote() {
+  const parts = [];
+  if (installEvt) parts.push('<button class="pri" data-act="install">Install app</button>');
+  else if (isIOS && !standalone()) parts.push('<span>To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>');
+  if ('Notification' in window && Notification.permission === 'default') parts.push('<button data-act="alerts">Turn on alerts</button>');
+  return parts.length ? `<div class="note"><span class="k">Get it on your home screen and get told when episodes air.</span><span class="acts">${parts.join('')}</span></div>` : '';
+}
+
+function cardH({sh, first, count}) {
+  const isNew = Date.now() - Date.parse(first.a) < 7 * DAY;
+  return `<div class="card">${posterH(sh, isNew ? '<span class="tag">New</span>' : '')}
+    <div class="name">${esc(sh.name)}</div>
+    <div class="ep">${code(first)}${first.t ? ' · ' + esc(first.t) : ''}<br>Aired ${esc(rel(Date.parse(first.a)))}</div>
+    ${count > 1 ? `<div class="more">+${count - 1} more after this</div>` : ''}
+    <button class="watch" data-act="tick" data-ep="${esc(first.id)}" data-undo="1">${CHECK} Watched</button></div>`;
+}
+function rowH({sh, e, t}) {
+  const d = new Date(t), dd = dayDiff(t);
+  return `<div class="row"><div class="when"><b>${esc(d.toLocaleDateString(undefined, {weekday: 'short'}))} ${d.getDate()}</b>
+    <small>${esc(d.toLocaleDateString(undefined, {month: 'short'}))} · ${esc(d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}))}</small></div>
+    ${posterH(sh)}<div><button class="nm name" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>
+    <div class="ep">${code(e)}${e.t ? ' · ' + esc(e.t) : ''}</div></div>
+    <span class="chip${dd <= 0 ? ' now' : ''}">${dd === 0 ? 'Today' : esc(rel(t))}</span></div>`;
+}
+function homeV() {
+  const tw = toWatch(), up = upcoming(), total = waitingCount();
+  const waiting = Object.values(S.shows).filter(sh => sh.status !== 'Ended' && !nextDated(sh)).sort(byName);
+  return `<div class="head"><div><h1>${total ? `${total} episode${total > 1 ? 's' : ''} ready to watch` : "You're all caught up"}</h1>
+    <p class="sub">${esc([checkedTxt(), alertsTxt()].filter(Boolean).join(' · '))}</p></div>
+    <button data-act="refresh"${busy ? ' disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></div>${progH()}
+  ${setupNote()}
+  <section><div class="sec"><h2>Ready to watch</h2><span class="k">${tw.length} show${tw.length === 1 ? '' : 's'}</span></div>
+    ${tw.length ? `<div class="grid">${tw.map(cardH).join('')}</div>` : '<p class="empty">Nothing waiting. New episodes land here as soon as they air.</p>'}</section>
+  <section><div class="sec"><h2>Coming up</h2><span class="k">Your time zone</span></div>
+    ${up.length ? up.map(rowH).join('') : '<p class="empty">None of your shows has a date announced yet.</p>'}</section>
+  ${waiting.length ? `<section><div class="sec"><h2>Returning, no date yet</h2><span class="k">${waiting.length}</span></div>
+    <div class="pills">${waiting.map(sh => `<button class="pill" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>`).join('')}</div></section>` : ''}`;
+}
+function showsV() {
+  const all = Object.values(S.shows).sort(byName);
+  const f = {all: () => true, behind: sh => { const c = counts(sh); return c.w < c.a; },
+    uptodate: sh => { const c = counts(sh); return c.w === c.a && sh.status !== 'Ended'; }, ended: sh => sh.status === 'Ended'};
+  const list = all.filter(f[filter]);
+  return `<div class="head"><div><h1>My shows</h1><p class="sub">${all.length} show${all.length === 1 ? '' : 's'}</p></div>
+    <div class="pills">${[['all', 'All'], ['behind', 'Behind'], ['uptodate', 'Up to date'], ['ended', 'Ended']].map(([k, l]) =>
+      `<button class="pill" data-act="filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div></div>
+  ${list.length ? `<div class="grid">${list.map(sh => { const c = counts(sh); return `<div class="card">
+    ${posterH(sh, `<div class="bar"><i style="width:${c.a ? Math.round(c.w / c.a * 100) : 0}%"></i></div>`)}
+    <div class="name">${esc(sh.name)}</div><div class="ep">${c.w}/${c.a} watched · ${esc(statusTxt(sh))}</div></div>`; }).join('')}</div>`
+    : '<p class="empty">No shows here.</p>'}
+  <section><div class="sec"><h2>Backup</h2><span class="k">Move your list between phone and PC</span></div>
+    <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" accept=".json,application/json"></label></div>
+    <p class="sub">Each device keeps its own list. Restoring merges the backup into this device's list.</p></section>`;
+}
+function seasonH(sh, s) {
+  const eps = sh.eps.filter(e => e.s === s), a = eps.filter(e => aired(e)), w = a.filter(e => S.watched[e.id]).length;
+  const open = w < a.length || a.length < eps.length;
+  return `<details class="season"${open ? ' open' : ''}><summary><h3>Season ${s}</h3>
+    <span class="k">${w}/${a.length} watched${a.length < eps.length ? ` · ${eps.length - a.length} to come` : ''}</span>
+    ${a.length ? `<button data-act="season" data-id="${esc(sh.id)}" data-s="${s}" data-on="${w < a.length ? 1 : 0}">${w < a.length ? 'Mark season watched' : 'Unmark season'}</button>` : ''}</summary>
+    ${eps.map(e => { const on = !!S.watched[e.id], ai = aired(e); return `<div class="epr${ai ? '' : ' future'}">
+      ${ai ? `<button class="tick" data-act="tick" data-ep="${esc(e.id)}" aria-pressed="${on}" aria-label="${on ? 'Mark unwatched' : 'Mark watched'}">${CHECK}</button>` : '<span></span>'}
+      <span class="cond">${code(e)}</span><span>${esc(e.t || 'Title TBA')}</span>
+      <span class="d">${e.a ? esc(fmtDate(e.a)) : 'Date TBA'}${ai && !on ? `<button class="link" data-act="upto" data-id="${esc(sh.id)}" data-ep="${esc(e.id)}">Watched up to here</button>` : ''}</span></div>`; }).join('')}</details>`;
+}
+function detailV() {
+  const sh = S.shows[detail]; if (!sh) return homeV();
+  const c = counts(sh), nx = nextDated(sh);
+  return `<button class="back" data-act="go" data-v="shows">← My shows</button>
+  <div class="hero">${posterH(sh, '', true)}<div><h1>${esc(sh.name)}</h1>
+    <p class="facts">${[sh.year, sh.net, statusTxt(sh)].filter(Boolean).map(esc).join(' · ')}<br>
+    ${c.w} of ${c.a} aired episodes watched${nx ? ` · next: ${code(nx)} on ${esc(fmtDate(nx.a))}` : ''}</p>
+    <div class="acts">${/^tt\d+$/.test(sh.imdb || '') ? `<a href="https://www.imdb.com/title/${sh.imdb}/" target="_blank" rel="noopener">IMDb</a>` : ''}
+    ${/^https:\/\//.test(sh.url) ? `<a href="${esc(sh.url)}" target="_blank" rel="noopener">TVmaze</a>` : ''}
+    <button data-act="refresh1"${busy ? ' disabled' : ''}>Refresh</button>
+    ${confirmRm === sh.id ? '<button class="red" data-act="rm">Remove show</button><button data-act="rmno">Keep</button>' : '<button data-act="rmask">Remove</button>'}</div></div></div>
+  ${[...new Set(sh.eps.map(e => e.s))].map(s => seasonH(sh, s)).join('') || '<p class="empty">No episodes listed yet.</p>'}`;
+}
+function resH(r) {
+  const meta = [(r.premiered || '').slice(0, 4), (r.network || r.webChannel)?.name, r.status, r.externals?.imdb].filter(Boolean).join(' · ');
+  const img = ST.okImg(r.image?.medium);
+  return `<div class="res"><div class="poster" style="--h:${hue(r.name || '')}"><span class="t">${esc(r.name)}</span>${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
+    <div><div class="name">${esc(r.name)}</div><div class="ep">${esc(meta)}</div></div><div class="acts">
+    ${S.shows[r.id] ? `<button data-act="open" data-id="${esc(r.id)}">Open</button>`
+      : `<button data-act="add" data-id="${esc(r.id)}" data-t="0">Add</button><button class="pri" data-act="add" data-id="${esc(r.id)}" data-t="all">Add, all seen</button>`}</div></div>`;
+}
+function addV() {
+  return `<div class="head"><div><h1>Add a show</h1><p class="sub">Search by name, or paste an IMDb link or ID like tt14688458.</p></div></div>
+  <form class="search" id="sf"><input id="q" type="search" value="${esc(q)}" placeholder="Show name or IMDb link" autocomplete="off" aria-label="Show name or IMDb link"><button class="pri">Search</button></form>
+  ${results === 'busy' ? '<p class="sub">Searching…</p>' : results === null ? '' : results.length ? results.map(resH).join('') : '<p class="empty">No matches. Try the original title or the IMDb ID.</p>'}
+  ${hasShows() ? '' : '<p class="sub"><button class="link" data-act="go" data-v="import">Or import your list of shows</button></p>'}`;
+}
+function importV() {
+  const n = pick.filter(Boolean).length;
+  const opts = (s, i) => [['all', 'Seen everything'], ...(typeof s.t === 'number' ? [[String(s.t), `Seen through season ${s.t}`]] : []), ['0', 'Seen nothing']]
+    .map(([v, l]) => `<option value="${v}"${seen[i] === v ? ' selected' : ''}>${l}</option>`).join('');
+  return `<div class="head"><div><h1>Import your shows</h1><p class="sub">Untick what you don't want. "Seen" marks those episodes watched, so only newer ones land in your list.</p></div>
+    <button class="pri" data-act="import"${busy ? ' disabled' : ''}>Import ${n} shows</button></div>${progH()}
+  ${SEED.map((s, i) => `<div class="imp"><label><input type="checkbox" data-i="${i}"${pick[i] ? ' checked' : ''}><span>${esc(s.n)}</span></label>
+    <select data-i="${i}" aria-label="How much of ${esc(s.n)} you've seen">${opts(s, i)}</select></div>`).join('')}
+  <p class="sub">Already have a backup from your other device? Restore it from My shows instead.</p>`;
+}
+function render() {
+  const n = waitingCount(), cur = view === 'detail' ? 'shows' : view === 'import' ? 'home' : view;
+  $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0]].map(([v, l, c]) =>
+    `<button data-act="go" data-v="${v}" aria-current="${cur === v}"><span>${l}</span>${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
+  $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
+    ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
+    ${installEvt ? '<button data-act="install">Install app</button>' : ''}
+    <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>`;
+  const v = view === 'home' && !hasShows() ? 'import' : view;
+  $('#main').innerHTML = ({import: importV, add: addV, shows: showsV, detail: detailV}[v] || homeV)();
+  document.title = n ? `(${n}) Show Tracker` : 'Show Tracker';
+  navigator.setAppBadge?.(n)?.catch(() => {});
+}
+let toastT, undoFn = null;
+function toast(msg, undo, ms = 6000) {
+  undoFn = undo || null; clearTimeout(toastT);
+  $('#toast').innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-act="undo">Undo</button>' : ''}`;
+  toastT = setTimeout(() => { $('#toast').innerHTML = ''; undoFn = null; }, ms);
+}
+
+// ---------- import ----------
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+const match = (a, b) => { const x = norm(a), y = norm(b); return x === y || x.includes(y) || y.includes(x); };
+async function runImport() {
+  const items = SEED.map((s, i) => ({...s, i})).filter(s => pick[s.i]), miss = [];
+  busy = {done: 0, total: items.length, label: 'Importing'}; render();
+  for (const s of items) {
+    try {
+      let sh = null;
+      if (s.imdb) { const r = await byImdb(s.imdb); if (r && match(r.name, s.n)) sh = r; }
+      if (!sh) { const r = await api('/singlesearch/shows?q=' + encodeURIComponent(s.n)); if (r && match(r.name, s.n)) sh = r; }
+      if (sh) await addShow(sh.id, seen[s.i] === 'all' ? 'all' : +seen[s.i]); else miss.push(s.n);
+    } catch { miss.push(s.n); }
+    busy.done++; prog();
+  }
+  busy = null; S.lastCheck = Date.now(); save(); go('home');
+  navigator.storage?.persist?.().catch(() => {});
+  if (miss.length) toast(`Couldn't find: ${miss.join(', ')}. Add them from Add show.`, null, 12000);
+}
+
+// ---------- events ----------
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  ev.preventDefault();
+  const a = b.dataset.act, id = Number(b.dataset.id);
+  try {
+    if (a === 'go') go(b.dataset.v);
+    else if (a === 'open') go('detail', id);
+    else if (a === 'tick') { const ep = Number(b.dataset.ep); toggle(ep); if (b.dataset.undo) toast('Marked watched', () => toggle(ep)); }
+    else if (a === 'undo') { const f = undoFn; $('#toast').innerHTML = ''; undoFn = null; f?.(); }
+    else if (a === 'upto') upto(id, Number(b.dataset.ep));
+    else if (a === 'season') season(id, Number(b.dataset.s), b.dataset.on === '1');
+    else if (a === 'filter') { filter = b.dataset.v; render(); }
+    else if (a === 'refresh') refreshAll();
+    else if (a === 'refresh1') { busy = {done: 0, total: 1, label: 'Refreshing'}; render(); await refreshShow(S.shows[detail]); busy = null; save(); render(); }
+    else if (a === 'add') { b.disabled = true; b.textContent = 'Adding…'; const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0); go('detail', sh.id); }
+    else if (a === 'import') runImport();
+    else if (a === 'rmask') { confirmRm = detail; render(); }
+    else if (a === 'rmno') { confirmRm = null; render(); }
+    else if (a === 'rm') { delete S.shows[detail]; save(); go('shows'); }
+    else if (a === 'alerts') enableAlerts();
+    else if (a === 'install') { const e = installEvt; installEvt = null; await e?.prompt(); render(); }
+    else if (a === 'export') exportBackup();
+  } catch (e) { busy = null; render(); toast('Something went wrong: ' + e.message); }
+});
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role=button]')) { ev.preventDefault(); ev.target.click(); } });
+document.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (ev.target.id !== 'sf') return;
+  q = $('#q').value.trim(); if (!q) return;
+  results = 'busy'; render();
+  try {
+    const tt = q.match(/tt\d{6,10}/);
+    results = tt ? [await byImdb(tt[0])].filter(Boolean) : ((await api('/search/shows?q=' + encodeURIComponent(q))) || []).map(r => r.show);
+  } catch (e) { results = []; toast('Search failed: ' + e.message); }
+  render(); $('#q')?.focus();
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'restore' && t.files[0]) { restoreBackup(t.files[0]); return; }
+  if (t.dataset.i == null) return;
+  const i = Number(t.dataset.i);
+  if (t.type === 'checkbox') pick[i] = t.checked; else seen[i] = t.value;
+  const btn = $('[data-act=import]'); if (btn) btn.textContent = `Import ${pick.filter(Boolean).length} shows`;
+});
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+addEventListener('appinstalled', () => { installEvt = null; render(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || busy) return;
+  const d = await ST.load(); // the background check may have updated the list while the app was away
+  if (d && d.saved > S.saved) S = {...blank(), ...d};
+  render();
+  if (Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+});
+
+// ---------- start ----------
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+S = {...blank(), ...((await ST.load()) || {})};
+view = hasShows() ? 'home' : 'import';
+render();
+if (alertsOK()) setupBg().then(ok => { bgSync = ok; render(); });
+if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || busy) return;
+  if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll(); else if (view === 'home') render();
+}, 60e3);
+})().catch(e => { document.getElementById('main').textContent = 'Show Tracker failed to start: ' + e.message; });
+</script>
+</body>
+</html>
