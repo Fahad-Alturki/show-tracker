@@ -1,8 +1,9 @@
 // Show Tracker service worker: offline shell, background episode checks, notification clicks.
 importScripts('core.js');
 const SHELL = 'st-shell-v2';
-const FILES = ['./', './index.html', './core.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './fonts/barlow-condensed-600.woff2', './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
+const FILES = ['./', './index.html', './core.js', './config.js', './sync.js', './app.js', './manifest.webmanifest',
+  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
+  './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {

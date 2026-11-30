@@ -21,7 +21,6 @@
    COLOUR white / near-black ground, near-black side band in both themes, signal red for new, cobalt for upcoming, colour bars
    TYPE Barlow Condensed 700 for names and dates + Inter for text
    LAYOUT PC: side band + main column; phone: slim top bar, bottom tab bar, one column */
-@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format('woff2')}
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format('woff2')}
 @font-face{font-family:Inter;font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter-latin.woff2) format('woff2')}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#121317);--ink:light-dark(#121317,#f1f1ee);--mute:light-dark(#5d6068,#a3a6ad);--line:light-dark(#e3e3e6,#2a2c33);--panel:light-dark(#f3f3f5,#1b1c22);--red:#e0352b;--blue:light-dark(#2350ff,#8098ff);--side:#101115}
@@ -141,6 +140,7 @@ main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="core.js"></script>
+<script src="config.js"></script><script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
