@@ -1,0 +1,336 @@
+(async () => {
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const {code, aired, pack} = ST;
+const DAY = 864e5;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rtf = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
+const byName = (a, b) => a.name.localeCompare(b.name);
+const CHECK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+let S = ST.clean(null), view = 'home', detail = null, filter = 'all', confirmRm = null, busy = null, q = '', results = null;
+let installEvt = null, bgSync = false;
+const hasShows = () => Object.keys(S.shows).length > 0;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+// ---------- time ----------
+function dayDiff(t) { const a = new Date(t), b = new Date(); a.setHours(0,0,0,0); b.setHours(0,0,0,0); return Math.round((a - b) / DAY); }
+function rel(t) { const d = dayDiff(t); return Math.abs(d) <= 45 ? rtf.format(d, 'day') : rtf.format(Math.round(d / 30.4), 'month'); }
+function ago(t) { const m = Math.round((t - Date.now()) / 6e4); return Math.abs(m) < 60 ? rtf.format(m, 'minute') : Math.abs(m) < 1440 ? rtf.format(Math.round(m / 60), 'hour') : rtf.format(Math.round(m / 1440), 'day'); }
+const fmtDate = a => new Date(a).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+
+// ---------- derived lists ----------
+function toWatch() {
+  return Object.values(S.shows).map(sh => {
+    const u = sh.eps.filter(e => aired(e) && !ST.isW(S, e.id));
+    return u.length ? {sh, first: u[0], count: u.length, latest: Math.max(...u.map(e => Date.parse(e.a)))} : null;
+  }).filter(Boolean).sort((a, b) => b.latest - a.latest);
+}
+const nextDated = sh => sh.eps.find(e => e.a && !aired(e));
+function upcoming() {
+  return Object.values(S.shows).map(sh => { const e = nextDated(sh); return e ? {sh, e, t: Date.parse(e.a)} : null; })
+    .filter(Boolean).sort((a, b) => a.t - b.t);
+}
+const counts = sh => { const a = sh.eps.filter(e => aired(e)); return {a: a.length, w: a.filter(e => ST.isW(S, e.id)).length}; };
+const waitingCount = () => toWatch().reduce((a, x) => a + x.count, 0);
+function statusTxt(sh) {
+  if (sh.status === 'Ended') return 'Ended';
+  const nx = nextDated(sh);
+  if (nx) return 'Next ' + new Date(nx.a).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
+  return sh.status === 'Running' ? 'Returning, no date' : sh.status === 'In Development' ? 'In development' : 'Future unclear';
+}
+
+// ---------- TVmaze ----------
+async function call(path, tries = 3) {
+  let r;
+  try { r = await fetch('https://api.tvmaze.com' + path); } catch { throw new Error('no connection to TVmaze'); }
+  if (r.status === 404) return null;
+  if (r.status === 429 && tries > 1) { await sleep(5000); return call(path, tries - 1); }
+  if (!r.ok) throw new Error('TVmaze answered ' + r.status);
+  return r.json();
+}
+// One request at a time, ~0.55 s apart: TVmaze allows about 20 calls per 10 s.
+let queue = Promise.resolve();
+function api(path) { const r = queue.then(() => call(path)); queue = r.catch(() => {}).then(() => sleep(550)); return r; }
+async function byImdb(tt) { try { return await api('/lookup/shows?imdb=' + encodeURIComponent(tt)); } catch { return null; } }
+
+async function addShow(id, through, added = Date.now()) {
+  if (S.shows[id]) return S.shows[id];
+  const full = await api('/shows/' + id + '?embed=episodes');
+  const sh = full && pack(full);
+  if (!sh) throw new Error('show not found');
+  sh.added = added;
+  S.shows[id] = sh; delete S.gone[id];
+  const now = Date.now();
+  for (const e of sh.eps) if (aired(e)) {
+    S.notified[e.id] = 1; // never alert about the backlog that existed when the show was added
+    if (through === 'all' || (through > 0 && e.s <= through)) S.watched[e.id] = now;
+  }
+  save();
+  return sh;
+}
+async function refreshShow(sh) {
+  const full = await api('/shows/' + sh.id + '?embed=episodes'), p = full && pack(full);
+  if (p && S.shows[sh.id]) S.shows[sh.id] = {...p, added: sh.added};
+}
+async function refreshAll() {
+  if (busy || !hasShows()) return;
+  // ponytail: ended shows re-checked weekly only; use TVmaze /updates/shows if the list grows past ~150
+  const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY);
+  busy = {done: 0, total: list.length, label: 'Checking for new episodes'}; render();
+  let fails = 0;
+  for (const sh of list) { try { await refreshShow(sh); } catch { fails++; } busy.done++; prog(); }
+  S.lastCheck = Date.now(); busy = null;
+  const f = ST.fresh(S); for (const x of f) S.notified[x.e.id] = 1;
+  save(); render(); notify(f);
+  if (fails) toast(fails === list.length ? "Couldn't reach TVmaze. Check your connection." : `Couldn't update ${fails} show${fails > 1 ? 's' : ''}; they'll be retried next check.`);
+}
+
+// ---------- alerts ----------
+const alertsOK = () => 'Notification' in window && Notification.permission === 'granted';
+async function swReg() {
+  if (!('serviceWorker' in navigator) || !isSecureContext) return null;
+  return Promise.race([navigator.serviceWorker.ready, sleep(3000).then(() => null)]).catch(() => null);
+}
+async function notify(f) {
+  if (!f.length || !alertsOK()) return;
+  const reg = await swReg();
+  for (const body of ST.lines(f)) {
+    try { reg ? await reg.showNotification('Show Tracker', {body, icon: 'icon-192.png', badge: 'icon-192.png'}) : new Notification('Show Tracker', {body, icon: 'icon-192.png'}); } catch {}
+  }
+}
+async function setupBg() {
+  try {
+    const reg = await swReg();
+    if (!reg || !('periodicSync' in reg)) return false;
+    const st = await navigator.permissions.query({name: 'periodic-background-sync'});
+    if (st.state !== 'granted') return false;
+    await reg.periodicSync.register('check-episodes', {minInterval: 6 * 3600e3});
+    return true;
+  } catch { return false; }
+}
+async function enableAlerts() {
+  if (!('Notification' in window)) { toast(isIOS ? 'On iPhone, add the app to your Home Screen first, then turn on alerts from there.' : "This browser can't show notifications."); return; }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { toast('Notifications are blocked. Allow them for this site in your browser settings.'); render(); return; }
+  bgSync = await setupBg(); render();
+  toast(bgSync ? 'Alerts on, with background checks.' : 'Alerts on. They fire when the app checks, which happens while it is open.');
+}
+function alertsTxt() {
+  if (!('Notification' in window)) return isIOS && !standalone() ? 'Alerts need the Home Screen app' : 'Alerts not supported here';
+  if (Notification.permission === 'denied') return 'Alerts blocked in browser settings';
+  if (Notification.permission !== 'granted') return '';
+  return bgSync ? 'Alerts on · background checks on' : 'Alerts on while the app is open';
+}
+
+// ---------- storage ----------
+let saveT;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => ST.save(S), 300); }
+
+// ---------- edits ----------
+// Watched is a signed time (see core.js): +now = watched, -now = unwatched. Never delete a key, or the unwatch can't sync.
+function toggle(ep) { S.watched[ep] = ST.isW(S, ep) ? -Date.now() : Date.now(); save(); render(); }
+function upto(id, ep) { const sh = S.shows[id], i = sh.eps.findIndex(e => e.id === ep), t = Date.now(); sh.eps.slice(0, i + 1).filter(e => aired(e)).forEach(e => S.watched[e.id] = t); save(); render(); }
+function season(id, s, on) { const t = on ? Date.now() : -Date.now(); S.shows[id].eps.filter(e => e.s === s && aired(e)).forEach(e => S.watched[e.id] = t); save(); render(); }
+function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; render(); window.scrollTo(0, 0); }
+function exportBackup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'}));
+  a.download = `show-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function restoreBackup(file) {
+  try {
+    const b = ST.clean(JSON.parse(await file.text())), n = Object.keys(b.shows).length;
+    if (!n) throw new Error('not a Show Tracker backup');
+    // Merge: records we lack are copied in, then the newer add/remove and tick per key wins.
+    for (const [id, r] of Object.entries(b.shows)) S.shows[id] ||= r;
+    Object.assign(S.notified, b.notified);
+    ST.apply(S, ST.merge(ST.payload(S), ST.payload(b)));
+    save(); go('shows'); toast(`Restored ${n} shows from the backup.`);
+  } catch (e) { toast("Couldn't restore: " + e.message); }
+}
+
+// ---------- views ----------
+const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+function posterH(sh, extra = '', big = false) {
+  const src = big ? (sh.imgL || sh.img) : sh.img;
+  return `<div class="poster" style="--h:${hue(sh.name)}" data-act="open" data-id="${esc(sh.id)}" role="button" tabindex="0" aria-label="Open ${esc(sh.name)}">
+    <span class="t">${esc(sh.name)}</span>${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}${extra}</div>`;
+}
+const progH = () => busy ? `<div data-prog><div class="k">${esc(busy.label)} · ${busy.done}/${busy.total}</div><div class="meter"><i style="width:${busy.total ? busy.done / busy.total * 100 : 0}%"></i></div></div>` : '';
+function prog() { document.querySelectorAll('[data-prog]').forEach(el => el.outerHTML = progH()); }
+const checkedTxt = () => S.lastCheck ? `Checked ${ago(S.lastCheck)}` : 'Not checked yet';
+function setupNote() {
+  const parts = [];
+  if (installEvt) parts.push('<button class="pri" data-act="install">Install app</button>');
+  else if (isIOS && !standalone()) parts.push('<span>To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>');
+  if ('Notification' in window && Notification.permission === 'default') parts.push('<button data-act="alerts">Turn on alerts</button>');
+  return parts.length ? `<div class="note"><span class="k">Get it on your home screen and get told when episodes air.</span><span class="acts">${parts.join('')}</span></div>` : '';
+}
+
+function cardH({sh, first, count}) {
+  const isNew = Date.now() - Date.parse(first.a) < 7 * DAY;
+  return `<div class="card">${posterH(sh, isNew ? '<span class="tag">New</span>' : '')}
+    <div class="name">${esc(sh.name)}</div>
+    <div class="ep">${code(first)}${first.t ? ' · ' + esc(first.t) : ''}<br>Aired ${esc(rel(Date.parse(first.a)))}</div>
+    ${count > 1 ? `<div class="more">+${count - 1} more after this</div>` : ''}
+    <button class="watch" data-act="tick" data-ep="${esc(first.id)}" data-undo="1">${CHECK} Watched</button></div>`;
+}
+function rowH({sh, e, t}) {
+  const d = new Date(t), dd = dayDiff(t);
+  return `<div class="row"><div class="when"><b>${esc(d.toLocaleDateString(undefined, {weekday: 'short'}))} ${d.getDate()}</b>
+    <small>${esc(d.toLocaleDateString(undefined, {month: 'short'}))} · ${esc(d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}))}</small></div>
+    ${posterH(sh)}<div><button class="nm name" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>
+    <div class="ep">${code(e)}${e.t ? ' · ' + esc(e.t) : ''}</div></div>
+    <span class="chip${dd <= 0 ? ' now' : ''}">${dd === 0 ? 'Today' : esc(rel(t))}</span></div>`;
+}
+function homeV() {
+  if (!hasShows()) return `<div class="head"><div><h1>No shows yet</h1><p class="sub">Search by name or paste an IMDb link to add your first show.</p></div>
+    <button class="pri" data-act="go" data-v="add">Add your first show</button></div>`;
+  const tw = toWatch(), up = upcoming(), total = waitingCount();
+  const waiting = Object.values(S.shows).filter(sh => sh.status !== 'Ended' && !nextDated(sh)).sort(byName);
+  return `<div class="head"><div><h1>${total ? `${total} episode${total > 1 ? 's' : ''} ready to watch` : "You're all caught up"}</h1>
+    <p class="sub">${esc([checkedTxt(), alertsTxt()].filter(Boolean).join(' · '))}</p></div>
+    <button data-act="refresh"${busy ? ' disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></div>${progH()}
+  ${setupNote()}
+  <section><div class="sec"><h2>Ready to watch</h2><span class="k">${tw.length} show${tw.length === 1 ? '' : 's'}</span></div>
+    ${tw.length ? `<div class="grid">${tw.map(cardH).join('')}</div>` : '<p class="empty">Nothing waiting. New episodes land here as soon as they air.</p>'}</section>
+  <section><div class="sec"><h2>Coming up</h2><span class="k">Your time zone</span></div>
+    ${up.length ? up.map(rowH).join('') : '<p class="empty">None of your shows has a date announced yet.</p>'}</section>
+  ${waiting.length ? `<section><div class="sec"><h2>Returning, no date yet</h2><span class="k">${waiting.length}</span></div>
+    <div class="pills">${waiting.map(sh => `<button class="pill" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>`).join('')}</div></section>` : ''}`;
+}
+function showsV() {
+  const all = Object.values(S.shows).sort(byName);
+  const f = {all: () => true, behind: sh => { const c = counts(sh); return c.w < c.a; },
+    uptodate: sh => { const c = counts(sh); return c.w === c.a && sh.status !== 'Ended'; }, ended: sh => sh.status === 'Ended'};
+  const list = all.filter(f[filter]);
+  return `<div class="head"><div><h1>My shows</h1><p class="sub">${all.length} show${all.length === 1 ? '' : 's'}</p></div>
+    <div class="pills">${[['all', 'All'], ['behind', 'Behind'], ['uptodate', 'Up to date'], ['ended', 'Ended']].map(([k, l]) =>
+      `<button class="pill" data-act="filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div></div>
+  ${list.length ? `<div class="grid">${list.map(sh => { const c = counts(sh); return `<div class="card">
+    ${posterH(sh, `<div class="bar"><i style="width:${c.a ? Math.round(c.w / c.a * 100) : 0}%"></i></div>`)}
+    <div class="name">${esc(sh.name)}</div><div class="ep">${c.w}/${c.a} watched · ${esc(statusTxt(sh))}</div></div>`; }).join('')}</div>`
+    : '<p class="empty">No shows here.</p>'}
+  <section><div class="sec"><h2>Backup</h2><span class="k">Move your list between phone and PC</span></div>
+    <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" accept=".json,application/json"></label></div>
+    <p class="sub">Each device keeps its own list. Restoring merges the backup into this device's list.</p></section>`;
+}
+function seasonH(sh, s) {
+  const eps = sh.eps.filter(e => e.s === s), a = eps.filter(e => aired(e)), w = a.filter(e => ST.isW(S, e.id)).length;
+  const open = w < a.length || a.length < eps.length;
+  return `<details class="season"${open ? ' open' : ''}><summary><h3>Season ${s}</h3>
+    <span class="k">${w}/${a.length} watched${a.length < eps.length ? ` · ${eps.length - a.length} to come` : ''}</span>
+    ${a.length ? `<button data-act="season" data-id="${esc(sh.id)}" data-s="${s}" data-on="${w < a.length ? 1 : 0}">${w < a.length ? 'Mark season watched' : 'Unmark season'}</button>` : ''}</summary>
+    ${eps.map(e => { const on = ST.isW(S, e.id), ai = aired(e); return `<div class="epr${ai ? '' : ' future'}">
+      ${ai ? `<button class="tick" data-act="tick" data-ep="${esc(e.id)}" aria-pressed="${on}" aria-label="${on ? 'Mark unwatched' : 'Mark watched'}">${CHECK}</button>` : '<span></span>'}
+      <span class="cond">${code(e)}</span><span>${esc(e.t || 'Title TBA')}</span>
+      <span class="d">${e.a ? esc(fmtDate(e.a)) : 'Date TBA'}${ai && !on ? `<button class="link" data-act="upto" data-id="${esc(sh.id)}" data-ep="${esc(e.id)}">Watched up to here</button>` : ''}</span></div>`; }).join('')}</details>`;
+}
+function detailV() {
+  const sh = S.shows[detail]; if (!sh) return homeV();
+  const c = counts(sh), nx = nextDated(sh);
+  return `<button class="back" data-act="go" data-v="shows">← My shows</button>
+  <div class="hero">${posterH(sh, '', true)}<div><h1>${esc(sh.name)}</h1>
+    <p class="facts">${[sh.year, sh.net, statusTxt(sh)].filter(Boolean).map(esc).join(' · ')}<br>
+    ${c.w} of ${c.a} aired episodes watched${nx ? ` · next: ${code(nx)} on ${esc(fmtDate(nx.a))}` : ''}</p>
+    <div class="acts">${/^tt\d+$/.test(sh.imdb || '') ? `<a href="https://www.imdb.com/title/${sh.imdb}/" target="_blank" rel="noopener">IMDb</a>` : ''}
+    ${/^https:\/\//.test(sh.url) ? `<a href="${esc(sh.url)}" target="_blank" rel="noopener">TVmaze</a>` : ''}
+    <button data-act="refresh1"${busy ? ' disabled' : ''}>Refresh</button>
+    ${confirmRm === sh.id ? '<button class="red" data-act="rm">Remove show</button><button data-act="rmno">Keep</button>' : '<button data-act="rmask">Remove</button>'}</div></div></div>
+  ${[...new Set(sh.eps.map(e => e.s))].map(s => seasonH(sh, s)).join('') || '<p class="empty">No episodes listed yet.</p>'}`;
+}
+function resH(r) {
+  const meta = [(r.premiered || '').slice(0, 4), (r.network || r.webChannel)?.name, r.status, r.externals?.imdb].filter(Boolean).join(' · ');
+  const img = ST.okImg(r.image?.medium);
+  return `<div class="res"><div class="poster" style="--h:${hue(r.name || '')}"><span class="t">${esc(r.name)}</span>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</div>
+    <div><div class="name">${esc(r.name)}</div><div class="ep">${esc(meta)}</div></div><div class="acts">
+    ${S.shows[r.id] ? `<button data-act="open" data-id="${esc(r.id)}">Open</button>`
+      : `<button data-act="add" data-id="${esc(r.id)}" data-t="0">Add</button><button class="pri" data-act="add" data-id="${esc(r.id)}" data-t="all">Add, all seen</button>`}</div></div>`;
+}
+function addV() {
+  return `<div class="head"><div><h1>Add a show</h1><p class="sub">Search by name, or paste an IMDb link or ID like tt14688458.</p></div></div>
+  <form class="search" id="sf"><input id="q" type="search" value="${esc(q)}" placeholder="Show name or IMDb link" autocomplete="off" aria-label="Show name or IMDb link"><button class="pri">Search</button></form>
+  ${results === 'busy' ? '<p class="sub">Searching…</p>' : results === null ? '' : results.length ? results.map(resH).join('') : '<p class="empty">No matches. Try the original title or the IMDb ID.</p>'}`;
+}
+function render() {
+  const n = waitingCount(), cur = view === 'detail' ? 'shows' : view;
+  $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0]].map(([v, l, c]) =>
+    `<button data-act="go" data-v="${v}" aria-current="${cur === v}"><span>${l}</span>${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
+  $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
+    ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
+    ${installEvt ? '<button data-act="install">Install app</button>' : ''}
+    <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>`;
+  $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV}[view] || homeV)();
+  document.title = n ? `(${n}) Show Tracker` : 'Show Tracker';
+  navigator.setAppBadge?.(n)?.catch(() => {});
+}
+let toastT, undoFn = null;
+function toast(msg, undo, ms = 6000) {
+  undoFn = undo || null; clearTimeout(toastT);
+  $('#toast').innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-act="undo">Undo</button>' : ''}`;
+  toastT = setTimeout(() => { $('#toast').innerHTML = ''; undoFn = null; }, ms);
+}
+
+// ---------- events ----------
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  ev.preventDefault();
+  const a = b.dataset.act, id = Number(b.dataset.id);
+  try {
+    if (a === 'go') go(b.dataset.v);
+    else if (a === 'open') go('detail', id);
+    else if (a === 'tick') { const ep = Number(b.dataset.ep); toggle(ep); if (b.dataset.undo) toast('Marked watched', () => toggle(ep)); }
+    else if (a === 'undo') { const f = undoFn; $('#toast').innerHTML = ''; undoFn = null; f?.(); }
+    else if (a === 'upto') upto(id, Number(b.dataset.ep));
+    else if (a === 'season') season(id, Number(b.dataset.s), b.dataset.on === '1');
+    else if (a === 'filter') { filter = b.dataset.v; render(); }
+    else if (a === 'refresh') refreshAll();
+    else if (a === 'refresh1') { busy = {done: 0, total: 1, label: 'Refreshing'}; render(); await refreshShow(S.shows[detail]); busy = null; save(); render(); }
+    else if (a === 'add') { b.disabled = true; b.textContent = 'Adding…'; const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0); go('detail', sh.id); }
+    else if (a === 'rmask') { confirmRm = detail; render(); }
+    else if (a === 'rmno') { confirmRm = null; render(); }
+    else if (a === 'rm') { delete S.shows[detail]; S.gone[detail] = Date.now(); save(); go('shows'); }
+    else if (a === 'alerts') enableAlerts();
+    else if (a === 'install') { const e = installEvt; installEvt = null; await e?.prompt(); render(); }
+    else if (a === 'export') exportBackup();
+  } catch (e) { busy = null; render(); toast('Something went wrong: ' + e.message); }
+});
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role=button]')) { ev.preventDefault(); ev.target.click(); } });
+document.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (ev.target.id !== 'sf') return;
+  q = $('#q').value.trim(); if (!q) return;
+  results = 'busy'; render();
+  try {
+    const tt = q.match(/tt\d{6,10}/);
+    results = tt ? [await byImdb(tt[0])].filter(Boolean) : ((await api('/search/shows?q=' + encodeURIComponent(q))) || []).map(r => r.show);
+  } catch (e) { results = []; toast('Search failed: ' + e.message); }
+  render(); $('#q')?.focus();
+});
+document.addEventListener('change', ev => { const t = ev.target; if (t.id === 'restore' && t.files[0]) restoreBackup(t.files[0]); });
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true); // failed posters
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+addEventListener('appinstalled', () => { installEvt = null; render(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || busy) return;
+  const d = await ST.load(); // the background check may have updated the list while the app was away
+  if (d && d.saved > S.saved) S = ST.clean(d);
+  render();
+  if (Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+});
+
+// ---------- start ----------
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+S = ST.clean(await ST.load());
+render();
+if (alertsOK()) setupBg().then(ok => { bgSync = ok; render(); });
+if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || busy) return;
+  if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll(); else if (view === 'home') render();
+}, 60e3);
+})().catch(e => { document.getElementById('main').textContent = 'Show Tracker failed to start: ' + e.message; });

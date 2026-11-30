@@ -144,6 +144,21 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual(U.watched, {1: 2});
   assert.notEqual(U.watched, doc.watched);
   assert.deepEqual(U.shows[1], show(1));
+
+  // show ids must be positive integers (merge and apply)
+  assert.deepEqual(ST.merge({shows: {'-3': 5, 0: 5, 4: 5}}, {shows: {'-3': 6, 7: -6}}).shows, {4: 5, 7: -6});
+  const V = ST.clean({shows: {1: show(1)}});
+  assert.deepEqual(ST.apply(V, {shows: {'-3': 5, 0: 5, 2: 5}, watched: {}}), [2]);
+  assert.deepEqual(Object.keys(V.gone), []);
+  ST.apply(V, {shows: {'-3': -5, 0: -5}, watched: {}});
+  assert.deepEqual([Object.keys(V.gone), Object.keys(V.shows)], [[], ['1']]);
+
+  // apply leaves watched alone when the doc has none
+  const W = ST.clean({shows: {1: show(1)}, watched: {1: 5}});
+  for (const watched of [undefined, null, 'x', 7, []]) { ST.apply(W, {shows: {}, watched}); assert.deepEqual(W.watched, {1: 5}); }
+  ST.apply(W, {shows: {}});
+  ST.apply(W, null);
+  assert.deepEqual(W.watched, {1: 5});
 }
 
 console.log('ok');

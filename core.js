@@ -46,11 +46,11 @@ self.ST = (() => {
     return out;
   }
 
-  // Integer keys -> finite non-zero numbers (positive only when `pos`); everything else is dropped.
-  function stamps(m, pos) {
+  // Integer keys -> finite non-zero numbers (positive only when `pos`; keys positive too when `ids`); everything else is dropped.
+  function stamps(m, pos, ids) {
     const out = {};
     for (const [k, v] of Object.entries(obj(m)))
-      if (Number.isSafeInteger(+k) && String(+k) === k && Number.isFinite(v) && (pos ? v > 0 : v !== 0)) out[k] = v;
+      if (Number.isSafeInteger(+k) && String(+k) === k && (!ids || +k > 0) && Number.isFinite(v) && (pos ? v > 0 : v !== 0)) out[k] = v;
     return out;
   }
 
@@ -75,7 +75,7 @@ self.ST = (() => {
   // Two sync docs -> one: per key the entry with the larger |t| wins, a tie keeps a. Missing docs count as empty.
   function merge(a, b) {
     const out = {v: 2, shows: {}, watched: {}};
-    for (const k of ['shows', 'watched']) for (const d of [a, b]) for (const [id, t] of Object.entries(stamps(obj(d)[k]))) {
+    for (const k of ['shows', 'watched']) for (const d of [a, b]) for (const [id, t] of Object.entries(stamps(obj(d)[k], false, k === 'shows'))) {
       const c = out[k][id];
       if (c === undefined || Math.abs(t) > Math.abs(c)) out[k][id] = t;
     }
@@ -85,12 +85,13 @@ self.ST = (() => {
   // Make the local state match a sync doc. Returns ids of shows the doc wants that we have no record of (to fetch).
   function apply(S, doc) {
     const need = [];
-    for (const [k, t] of Object.entries(stamps(obj(doc).shows))) {
+    for (const [k, t] of Object.entries(stamps(obj(doc).shows, false, true))) {
       const id = +k;
       if (t > 0) { delete S.gone[id]; if (S.shows[id]) S.shows[id].added = t; else need.push(id); }
       else { delete S.shows[id]; S.gone[id] = -t; }
     }
-    S.watched = stamps(obj(doc).watched);
+    const w = obj(doc).watched;
+    if (w && typeof w === 'object' && !Array.isArray(w)) S.watched = stamps(w);
     return need;
   }
 
