@@ -9,7 +9,7 @@ create table public.profiles (
 alter table public.profiles enable row level security;
 
 -- Signed-out requests get nothing; a signed-in user reaches only their own row.
-revoke all on table public.profiles from anon, public;
+revoke all on table public.profiles from anon, authenticated, public;
 grant select, insert, update, delete on table public.profiles to authenticated;
 
 create policy "read own row"   on public.profiles for select to authenticated using ((select auth.uid()) = user_id);
@@ -20,4 +20,4 @@ create policy "delete own row" on public.profiles for delete to authenticated us
 -- Server clock stamps every change.
 create function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
-create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
+create trigger profiles_touch before insert or update on public.profiles for each row execute function public.touch_updated_at();

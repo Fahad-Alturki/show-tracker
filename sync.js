@@ -36,12 +36,13 @@ self.Cloud = (() => {
       let r;
       try { r = await call('/auth/v1/token?grant_type=refresh_token', {body: {refresh_token: s.refresh_token}}); }
       catch { throw new Error("Can't reach sync."); } // offline: keep the session and try later
-      // Only touch the stored session if it's still this one (the user may have signed out or in meanwhile).
+      // The stored session may have changed meanwhile: another tab refreshed it (use theirs), or the user signed out or in.
       const mine = () => get()?.refresh_token === s.refresh_token;
-      if (r.status === 400 || r.status === 401 || r.status === 403) { if (mine()) set(null); throw new SignedOut(); }
+      const theirs = () => { const c = get(); if (c?.user.id === s.user.id) return c.access_token; throw new SignedOut(); };
+      if (r.status === 400 || r.status === 401 || r.status === 403) { if (!mine()) return theirs(); set(null); throw new SignedOut(); }
       if (!r.ok) throw fail(r);
       const j = await r.json();
-      if (!mine()) throw new SignedOut();
+      if (!mine()) return theirs();
       set(j);
       return j.access_token;
     })().finally(() => { refreshing = null; });
