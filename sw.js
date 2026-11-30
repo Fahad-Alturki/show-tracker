@@ -1,7 +1,8 @@
 // Show Tracker service worker: offline shell, background episode checks, notification clicks.
 importScripts('core.js');
-const SHELL = 'st-shell-v1';
-const FILES = ['./', './index.html', './core.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const SHELL = 'st-shell-v2';
+const FILES = ['./', './index.html', './core.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
+  './fonts/barlow-condensed-600.woff2', './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
@@ -23,13 +24,13 @@ self.addEventListener('fetch', e => {
 self.addEventListener('periodicsync', e => { if (e.tag === 'check-episodes') e.waitUntil(check()); });
 
 async function check() {
-  const S = await ST.load();
-  if (!S || !S.shows) return;
+  const S = ST.clean(await ST.load());
+  if (!Object.keys(S.shows).length) return;
   for (const sh of Object.values(S.shows)) {
     if (sh.status === 'Ended') continue;
     try {
       const r = await fetch('https://api.tvmaze.com/shows/' + sh.id + '?embed=episodes');
-      if (r.ok) S.shows[sh.id] = {...ST.pack(await r.json()), added: sh.added};
+      if (r.ok) { const p = ST.pack(await r.json()); if (p) S.shows[sh.id] = {...p, added: sh.added}; }
     } catch { /* try again next time */ }
     await new Promise(r => setTimeout(r, 600)); // TVmaze allows ~20 calls per 10 s
   }
