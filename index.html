@@ -52,7 +52,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible,[
 .foot a{color:#c9cad0}
 .foot button{background:#24262e;border-color:#6b6e77;color:#fff}
 .meter{height:4px;background:color-mix(in srgb,var(--mute) 35%,transparent);border-radius:2px;overflow:hidden}
-.meter i{display:block;height:100%;background:var(--red-ink);transition:width .3s}
+.meter i{display:block;height:100%;background:var(--red-ink)}
 .side .meter i{background:var(--red-hi)}
 main{padding:28px clamp(16px,4vw,48px) 72px;max-width:1240px;width:100%}
 .head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:24px}
@@ -61,7 +61,8 @@ section+section{margin-top:40px}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:16px}
 .k{color:var(--mute);font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 16px}
-.card{display:grid;gap:6px;align-content:start}
+.card{display:flex;flex-direction:column;gap:6px}
+.card .watch{margin-top:auto}
 .poster{aspect-ratio:2/3;border-radius:6px;background:hsl(var(--h) 42% 30%);display:flex;align-items:end;padding:10px;color:#fff;position:relative;overflow:hidden;cursor:pointer}
 .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .poster .t{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;line-height:1;text-wrap:balance}
@@ -100,7 +101,7 @@ details.season>button{margin-bottom:10px}
 .tick{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;color:var(--mute)}
 .tick[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .d{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
-.link{background:none;border:0;color:var(--blue);padding:0 0 0 8px;min-height:0;font-size:13px}
+.link{background:none;border:0;color:var(--blue);padding:0 0 0 8px;min-height:24px;font-size:13px}
 .search{display:flex;gap:8px;margin-bottom:12px}
 .search input{flex:1}
 .search input,.form input{font-size:16px;min-height:46px;border:1px solid var(--ctl);border-radius:8px;padding:0 14px;background:var(--bg)}
@@ -140,7 +141,17 @@ main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
 .res{grid-template-columns:44px minmax(0,1fr)}
 .res .acts{grid-column:2}
 }
-@media(prefers-reduced-motion:no-preference){.card{animation:rise .3s ease both}@keyframes rise{from{opacity:0;transform:translateY(6px)}}}
+/* Motion only when the system allows it. Cards rise once per new view (app.js sets data-in), staggered;
+   the colour bars sweep in once at launch; buttons ease their colour changes and give a little on press. */
+@media(prefers-reduced-motion:no-preference){
+#main[data-in] .card{animation:rise .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 60ms)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.bars{animation:sweep .7s cubic-bezier(.22,1,.36,1) .1s both}
+@keyframes sweep{from{clip-path:inset(0 100% 0 0)}}
+.meter i{transition:width .3s}
+button,.filebtn,.acts a{transition:background-color .15s,border-color .15s,color .15s,transform .1s}
+button:active:not(:disabled){transform:scale(.97)}
+}
 </style>
 </head>
 <body>

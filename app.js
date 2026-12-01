@@ -269,9 +269,9 @@ function setupNote() {
   return parts.length ? `<div class="note"><span class="k">Get it on your home screen and get told when episodes air.</span><span class="acts">${parts.join('')}</span></div>` : '';
 }
 
-function cardH({sh, first, count}) {
+function cardH({sh, first, count}, i = 0) {
   const isNew = Date.now() - Date.parse(first.a) < 7 * DAY;
-  return `<div class="card">${posterH(sh, isNew ? '<span class="tag">New</span>' : '')}
+  return `<div class="card" style="--i:${Math.min(i, 8)}">${posterH(sh, isNew ? '<span class="tag">New</span>' : '')}
     <div class="name">${esc(sh.name)}</div>
     <div class="ep">${code(first)}${first.t ? ' · ' + esc(first.t) : ''}<br>Aired ${esc(rel(Date.parse(first.a)))}</div>
     ${count > 1 ? `<div class="more">+${count - 1} more after this</div>` : ''}
@@ -309,7 +309,7 @@ function showsV() {
   return `<div class="head"><div><h1 tabindex="-1">My shows</h1><p class="sub">${all.length} show${all.length === 1 ? '' : 's'}</p></div>
     <div class="pills">${[['all', 'All'], ['behind', 'Behind'], ['uptodate', 'Up to date'], ['ended', 'Ended']].map(([k, l]) =>
       `<button class="pill" data-act="filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div></div>
-  ${list.length ? `<div class="grid">${list.map(sh => { const c = counts(sh); return `<div class="card">
+  ${list.length ? `<div class="grid">${list.map((sh, i) => { const c = counts(sh); return `<div class="card" style="--i:${Math.min(i, 8)}">
     ${posterH(sh, `<div class="bar"><i style="width:${c.a ? Math.round(c.w / c.a * 100) : 0}%"></i></div>`)}
     <div class="name">${esc(sh.name)}</div><div class="ep">${c.w}/${c.a} watched · ${esc(statusTxt(sh))}</div></div>`; }).join('')}</div>`
     : '<p class="empty">No shows here.</p>'}
@@ -382,6 +382,7 @@ function accountV() {
     <p class="sub"><a href="privacy.html">Privacy</a></p></section>`;
 }
 // TVmaze's CC BY-SA attribution: in the side band on PCs, at the end of every view on phones (where the band hides it).
+let shown = '';
 const CREDIT = 'Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA) · <a href="privacy.html">Privacy</a>';
 function render() {
   const n = waitingCount(), cur = view === 'detail' ? 'shows' : view;
@@ -391,11 +392,13 @@ function render() {
   const fe = document.activeElement, box = fe?.closest?.('#nav,#foot,#main'), ds = fe?.dataset;
   const sel = box && (fe.id ? '#' + fe.id : fe.matches('h1') ? 'h1' : ds.act ? fe.localName + '[data-act="' + ds.act + '"]' + ['id', 'ep', 's', 'v', 't'].map(k => ds[k] != null ? `[data-${k}="${ds[k]}"]` : '').join('') : '');
   $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0], ['account', 'Account', 0]].map(([v, l, c]) =>
-    `<button data-act="go" data-v="${v}" aria-current="${cur === v}">${l}${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
+    `<button data-act="go" data-v="${v}" aria-current="${cur === v}">${l}${c ? `<span class="n" aria-hidden="true">${c}</span><span class="sr-only">, ${c} to watch</span>` : ''}</button>`).join('');
   $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
     ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
     ${installEvt ? '<button data-act="install">Install app</button>' : ''}
     <div>${CREDIT}</div>`;
+  const key = view + ':' + detail; // a new view plays the card entrance; a redraw of the same one (tick, sync, timer) doesn't
+  $('#main').toggleAttribute('data-in', key !== shown); shown = key;
   $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV, account: accountV}[view] || homeV)() + `<p class="sub credit">${CREDIT}</p>`;
   for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
   for (const [k, o] of seen) { const x = $(`#main details[data-k="${k}"]`); if (x) x.open = o; }
