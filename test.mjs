@@ -172,6 +172,16 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual(W.watched, {1: 5});
 }
 
+// ---- absorb: a backup (or another window's copy) folds in; per key the newer add/remove and tick wins
+{
+  const S = ST.clean({shows: {1: show(1)}, watched: {101: 5}, notified: {7: 1}, gone: {3: 50}});
+  ST.absorb(S, ST.clean({shows: {2: show(2), 3: show(3, {added: 20})}, watched: {101: -9, 102: 4}, notified: {8: 1}}));
+  assert.deepEqual(Object.keys(S.shows), ['1', '2']);   // 2 copied in; 3 stays removed (removed at 50 beats added at 20)
+  assert.deepEqual(S.watched, {101: -9, 102: 4});
+  assert.deepEqual(S.notified, {7: 1, 8: 1});
+  assert.deepEqual(S.gone, {3: 50});
+}
+
 // ---- sameDoc: the sync loop pushes only when the merge added something to the account's doc
 {
   assert.equal(ST.sameDoc({shows: {1: 5, 2: -6}, watched: {3: 1}}, {v: 2, watched: {3: 1}, shows: {2: -6, 1: 5}}), true); // key order, v ignored

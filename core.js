@@ -107,6 +107,14 @@ self.ST = (() => {
     return need;
   }
 
+  // Fold another copy of the list into S (a restored backup, or this account's list saved by another window):
+  // records S lacks are copied in, then per key the newer add/remove and tick wins.
+  function absorb(S, b) {
+    for (const [id, r] of Object.entries(b.shows)) S.shows[id] ||= r;
+    Object.assign(S.notified, b.notified);
+    apply(S, merge(payload(S), payload(b)));
+  }
+
   const lines = f => f.length <= 3
     ? f.map(x => `${x.sh.name} ${code(x.e)}${x.e.t ? ` "${x.e.t}"` : ''} is out.`)
     : [`${f.length} new episodes: ${[...new Set(f.map(x => x.sh.name))].join(', ')}`];
@@ -125,5 +133,5 @@ self.ST = (() => {
     try { if (self.caches) await (await caches.open('show-tracker-data')).put(KEY(), new Response(body, {headers: {'content-type': 'application/json'}})); } catch {}
     try { self.localStorage?.setItem('show-tracker-state', body); } catch {}
   }
-  return {pad, code, aired, okImg, pack, renew, isW, stamp, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
+  return {code, aired, okImg, pack, renew, isW, stamp, fresh, clean, payload, merge, sameDoc, apply, absorb, lines, load, save};
 })();

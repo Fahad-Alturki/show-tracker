@@ -205,11 +205,7 @@ function wipe() { S = ST.clean(null); wipes++; undoFn = null; q = ''; results = 
 function adopt(d) {
   const n = ST.clean(d);
   if (n.owner !== S.owner) { wipes++; undoFn = null; q = ''; results = null; }
-  else {
-    for (const [id, r] of Object.entries(S.shows)) n.shows[id] ||= r;
-    Object.assign(n.notified, S.notified);
-    ST.apply(n, ST.merge(ST.payload(S), ST.payload(n)));
-  }
+  else ST.absorb(n, S);
   S = n;
 }
 // This device's list is u's from now on, even if no sync gets through. A list left by another account is dropped, never merged.
@@ -250,10 +246,7 @@ async function restoreBackup(file) {
   try {
     const b = ST.clean(JSON.parse(await file.text())), n = Object.keys(b.shows).length;
     if (!n) throw new Error('not a Show Tracker backup');
-    // Merge: records we lack are copied in, then the newer add/remove and tick per key wins.
-    for (const [id, r] of Object.entries(b.shows)) S.shows[id] ||= r;
-    Object.assign(S.notified, b.notified);
-    ST.apply(S, ST.merge(ST.payload(S), ST.payload(b)));
+    ST.absorb(S, b);
     edited(); go('shows'); toast(`Restored ${n} shows from the backup.`);
   } catch (e) { toast("Couldn't restore: " + e.message); }
 }
