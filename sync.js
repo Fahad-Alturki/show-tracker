@@ -23,6 +23,8 @@ self.Cloud = (() => {
   }
   const now = () => Date.now() / 1000;
   const fail = r => new Error(`Sync failed (${r.status})`);
+  // A 2xx body that can't be read (cut off, timed out) reads as no connection, never as a raw parser error.
+  const json = (r, msg = "Can't reach sync.") => r.json().catch(() => { throw new Error(msg); });
 
   // Every call sends the publishable key as `apikey` (never as Authorization); signed-in calls add the access token.
   const call = (path, {method = 'POST', body, token, prefer} = {}) => fetch(BASE + path, {
@@ -41,7 +43,7 @@ self.Cloud = (() => {
       const theirs = () => { const c = get(); if (c?.user.id === s.user.id) return c.access_token; throw new SignedOut(); };
       if (r.status === 400 || r.status === 401 || r.status === 403) { if (!mine()) return theirs(); set(null); throw new SignedOut(); }
       if (!r.ok) throw fail(r);
-      const j = await r.json();
+      const j = await json(r);
       if (!mine()) return theirs();
       set(j);
       return j.access_token;
@@ -57,11 +59,13 @@ self.Cloud = (() => {
   }
 
   // A signed-in request. A refused token (PostgREST says 401, Supabase Auth 403) gets one refresh and one retry.
-  async function authed(path, opts, bad) {
+  // Both go out only as the user signed in when the call began: another tab may switch accounts meanwhile.
+  async function authed(path, opts, bad, uid = get()?.user.id) {
     const t = await token(bad);
+    if (get()?.user.id !== uid) throw new SignedOut();
     let r;
     try { r = await call(path, {...opts, token: t}); } catch { throw new Error("Can't reach sync."); }
-    return (r.status === 401 || r.status === 403) && !bad ? authed(path, opts, t) : r;
+    return (r.status === 401 || r.status === 403) && !bad ? authed(path, opts, t, uid) : r;
   }
 
   const user = () => ready && get()?.user || null;
@@ -74,15 +78,24 @@ self.Cloud = (() => {
     if (r.status === 400) throw new Error('Wrong email or password.');
     if (r.status === 429) throw new Error('Too many tries. Wait a few minutes and try again.');
     if (!r.ok) throw new Error("Can't reach the sign-in server.");
-    set(await r.json());
+    set(await json(r, "Can't reach the sign-in server."));
     return user();
   }
 
-  // Forget the session here first, then tell the server (best effort).
+  // Forget the session here first, then tell the server (best effort). An expired access token is refreshed first,
+  // or the server would refuse the logout and keep the session; that refreshed session is never stored.
   async function signOut() {
     const s = get();
     set(null);
-    if (s && ready) try { await call('/auth/v1/logout?scope=local', {token: s.access_token}); } catch {}
+    if (!s || !ready) return;
+    try {
+      let t = s.access_token;
+      if (s.expires_at - 60 <= now()) {
+        const r = await call('/auth/v1/token?grant_type=refresh_token', {body: {refresh_token: s.refresh_token}});
+        if (r.ok) t = (await r.json()).access_token;
+      }
+      await call('/auth/v1/logout?scope=local', {token: t});
+    } catch {}
   }
 
   async function changePassword(password) {
@@ -98,7 +111,7 @@ self.Cloud = (() => {
   async function pull() {
     const r = await authed('/rest/v1/profiles?select=data,rev', {method: 'GET'});
     if (!r.ok) throw fail(r);
-    const [row] = await r.json();
+    const [row] = await json(r);
     return row ? {data: row.data, rev: row.rev} : null;
   }
 
@@ -109,7 +122,7 @@ self.Cloud = (() => {
       : await authed('/rest/v1/profiles', {body: {data, rev: 1}, prefer: 'return=minimal'});
     if (!rev && r.status === 409) return false;
     if (!r.ok) throw fail(r);
-    return rev ? (await r.json()).length > 0 : true;
+    return rev ? (await json(r)).length > 0 : true;
   }
 
   return {ready, SignedOut, user, signIn, signOut, changePassword, pull, push};
