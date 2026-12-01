@@ -217,7 +217,7 @@ async function signOut() {
 function toggle(ep) { S.watched[ep] = ST.isW(S, ep) ? -Date.now() : Date.now(); edited(); render(); }
 function upto(id, ep) { const sh = S.shows[id], i = sh.eps.findIndex(e => e.id === ep), t = Date.now(); sh.eps.slice(0, i + 1).filter(e => aired(e)).forEach(e => S.watched[e.id] = t); edited(); render(); }
 function season(id, s, on) { const t = on ? Date.now() : -Date.now(); S.shows[id].eps.filter(e => e.s === s && aired(e)).forEach(e => S.watched[e.id] = t); edited(); render(); }
-function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; confirmOut = false; authErr = null; render(); window.scrollTo(0, 0); }
+function go(v, id) { view = v; if (id != null) detail = id; confirmRm = null; confirmOut = false; authErr = null; render(); window.scrollTo(0, 0); $('#main h1')?.focus({preventScroll: true}); }
 function exportBackup() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'}));
@@ -239,9 +239,9 @@ async function restoreBackup(file) {
 
 // ---------- views ----------
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-function posterH(sh, extra = '', big = false) {
+function posterH(sh, extra = '', big = false, skip = false) { // skip: the name button next to it opens the show
   const src = big ? (sh.imgL || sh.img) : sh.img;
-  return `<div class="poster" style="--h:${hue(sh.name)}" data-act="open" data-id="${esc(sh.id)}" role="button" tabindex="0" aria-label="Open ${esc(sh.name)}">
+  return `<div class="poster" style="--h:${hue(sh.name)}" data-act="open" data-id="${esc(sh.id)}" role="button" ${skip ? 'tabindex="-1" aria-hidden="true"' : `tabindex="0" aria-label="Open ${esc(sh.name)}"`}>
     <span class="t">${esc(sh.name)}</span>${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}${extra}</div>`;
 }
 const progH = () => busy ? `<div data-prog><div class="k">${esc(busy.label)} · ${busy.done}/${busy.total}</div><div class="meter"><i style="width:${busy.total ? busy.done / busy.total * 100 : 0}%"></i></div></div>` : '';
@@ -261,22 +261,22 @@ function cardH({sh, first, count}) {
     <div class="name">${esc(sh.name)}</div>
     <div class="ep">${code(first)}${first.t ? ' · ' + esc(first.t) : ''}<br>Aired ${esc(rel(Date.parse(first.a)))}</div>
     ${count > 1 ? `<div class="more">+${count - 1} more after this</div>` : ''}
-    <button class="watch" data-act="tick" data-ep="${esc(first.id)}" data-undo="1">${CHECK} Watched</button></div>`;
+    <button class="watch" id="w${esc(sh.id)}" data-act="tick" data-ep="${esc(first.id)}" data-undo="1">${CHECK} Mark watched</button></div>`;
 }
 function rowH({sh, e, t}) {
   const d = new Date(t), dd = dayDiff(t);
   return `<div class="row"><div class="when"><b>${esc(d.toLocaleDateString(undefined, {weekday: 'short'}))} ${d.getDate()}</b>
     <small>${esc(d.toLocaleDateString(undefined, {month: 'short'}))} · ${esc(d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}))}</small></div>
-    ${posterH(sh)}<div><button class="nm name" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>
+    ${posterH(sh, '', false, true)}<div><button class="nm name" data-act="open" data-id="${esc(sh.id)}">${esc(sh.name)}</button>
     <div class="ep">${code(e)}${e.t ? ' · ' + esc(e.t) : ''}</div></div>
     <span class="chip${dd <= 0 ? ' now' : ''}">${dd === 0 ? 'Today' : esc(rel(t))}</span></div>`;
 }
 function homeV() {
-  if (!hasShows()) return `<div class="head"><div><h1>No shows yet</h1><p class="sub">Search by name or paste an IMDb link to add your first show.</p></div>
+  if (!hasShows()) return `<div class="head"><div><h1 tabindex="-1">No shows yet</h1><p class="sub">Search by name or paste an IMDb link to add your first show.</p></div>
     <button class="pri" data-act="go" data-v="add">Add your first show</button></div>`;
   const tw = toWatch(), up = upcoming(), total = waitingCount();
   const waiting = Object.values(S.shows).filter(sh => sh.status !== 'Ended' && !nextDated(sh)).sort(byName);
-  return `<div class="head"><div><h1>${total ? `${total} episode${total > 1 ? 's' : ''} ready to watch` : "You're all caught up"}</h1>
+  return `<div class="head"><div><h1 tabindex="-1">${total ? `${total} episode${total > 1 ? 's' : ''} ready to watch` : "You're all caught up"}</h1>
     <p class="sub">${esc([checkedTxt(), alertsTxt()].filter(Boolean).join(' · '))}</p></div>
     <button data-act="refresh"${busy ? ' disabled' : ''}>${busy ? 'Checking…' : 'Check now'}</button></div>${progH()}
   ${setupNote()}
@@ -292,7 +292,7 @@ function showsV() {
   const f = {all: () => true, behind: sh => { const c = counts(sh); return c.w < c.a; },
     uptodate: sh => { const c = counts(sh); return c.w === c.a && sh.status !== 'Ended'; }, ended: sh => sh.status === 'Ended'};
   const list = all.filter(f[filter]);
-  return `<div class="head"><div><h1>My shows</h1><p class="sub">${all.length} show${all.length === 1 ? '' : 's'}</p></div>
+  return `<div class="head"><div><h1 tabindex="-1">My shows</h1><p class="sub">${all.length} show${all.length === 1 ? '' : 's'}</p></div>
     <div class="pills">${[['all', 'All'], ['behind', 'Behind'], ['uptodate', 'Up to date'], ['ended', 'Ended']].map(([k, l]) =>
       `<button class="pill" data-act="filter" data-v="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div></div>
   ${list.length ? `<div class="grid">${list.map(sh => { const c = counts(sh); return `<div class="card">
@@ -300,16 +300,16 @@ function showsV() {
     <div class="name">${esc(sh.name)}</div><div class="ep">${c.w}/${c.a} watched · ${esc(statusTxt(sh))}</div></div>`; }).join('')}</div>`
     : '<p class="empty">No shows here.</p>'}
   <section><div class="sec"><h2>Backup</h2><span class="k">Move your list between phone and PC</span></div>
-    <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" accept=".json,application/json"></label></div>
+    <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" aria-label="Restore from backup" accept=".json,application/json"></label></div>
     <p class="sub">${Cloud.user() ? 'Your list syncs to your account. A backup is a copy you keep yourself.'
       : "Each device keeps its own list. Restoring merges the backup into this device's list."}</p></section>`;
 }
 function seasonH(sh, s) {
   const eps = sh.eps.filter(e => e.s === s), a = eps.filter(e => aired(e)), w = a.filter(e => ST.isW(S, e.id)).length;
   const open = w < a.length || a.length < eps.length;
-  return `<details class="season"${open ? ' open' : ''}><summary><h3>Season ${s}</h3>
-    <span class="k">${w}/${a.length} watched${a.length < eps.length ? ` · ${eps.length - a.length} to come` : ''}</span>
-    ${a.length ? `<button data-act="season" data-id="${esc(sh.id)}" data-s="${s}" data-on="${w < a.length ? 1 : 0}">${w < a.length ? 'Mark season watched' : 'Unmark season'}</button>` : ''}</summary>
+  return `<details class="season" data-k="${esc(sh.id)}:${s}"${open ? ' open' : ''}><summary><h3>Season ${s}</h3>
+    <span class="k">${w}/${a.length} watched${a.length < eps.length ? ` · ${eps.length - a.length} to come` : ''}</span></summary>
+    ${a.length ? `<button data-act="season" data-id="${esc(sh.id)}" data-s="${s}" data-on="${w < a.length ? 1 : 0}">${w < a.length ? 'Mark season watched' : 'Unmark season'}</button>` : ''}
     ${eps.map(e => { const on = ST.isW(S, e.id), ai = aired(e); return `<div class="epr${ai ? '' : ' future'}">
       ${ai ? `<button class="tick" data-act="tick" data-ep="${esc(e.id)}" aria-pressed="${on}" aria-label="${on ? 'Mark unwatched' : 'Mark watched'}">${CHECK}</button>` : '<span></span>'}
       <span class="cond">${code(e)}</span><span>${esc(e.t || 'Title TBA')}</span>
@@ -319,7 +319,7 @@ function detailV() {
   const sh = S.shows[detail]; if (!sh) return homeV();
   const c = counts(sh), nx = nextDated(sh);
   return `<button class="back" data-act="go" data-v="shows">← My shows</button>
-  <div class="hero">${posterH(sh, '', true)}<div><h1>${esc(sh.name)}</h1>
+  <div class="hero">${posterH(sh, '', true)}<div><h1 tabindex="-1">${esc(sh.name)}</h1>
     <p class="facts">${[sh.year, sh.net, statusTxt(sh)].filter(Boolean).map(esc).join(' · ')}<br>
     ${c.w} of ${c.a} aired episodes watched${nx ? ` · next: ${code(nx)} on ${esc(fmtDate(nx.a))}` : ''}</p>
     <div class="acts">${/^tt\d+$/.test(sh.imdb || '') ? `<a href="https://www.imdb.com/title/${sh.imdb}/" target="_blank" rel="noopener">IMDb</a>` : ''}
@@ -331,19 +331,19 @@ function detailV() {
 function resH(r) {
   const meta = [(r.premiered || '').slice(0, 4), (r.network || r.webChannel)?.name, r.status, r.externals?.imdb].filter(Boolean).join(' · ');
   const img = ST.okImg(r.image?.medium);
-  return `<div class="res"><div class="poster" style="--h:${hue(r.name || '')}"><span class="t">${esc(r.name)}</span>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</div>
+  return `<div class="res"><div class="poster" aria-hidden="true" style="--h:${hue(r.name || '')}"><span class="t">${esc(r.name)}</span>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</div>
     <div><div class="name">${esc(r.name)}</div><div class="ep">${esc(meta)}</div></div><div class="acts">
     ${S.shows[r.id] ? `<button data-act="open" data-id="${esc(r.id)}">Open</button>`
-      : `<button data-act="add" data-id="${esc(r.id)}" data-t="0">Add</button><button class="pri" data-act="add" data-id="${esc(r.id)}" data-t="all">Add, all seen</button>`}</div></div>`;
+      : `<button data-act="add" data-id="${esc(r.id)}" data-t="0">Add, not started</button><button class="pri" data-act="add" data-id="${esc(r.id)}" data-t="all">Add, all seen</button>`}</div></div>`;
 }
 function addV() {
-  return `<div class="head"><div><h1>Add a show</h1><p class="sub">Search by name, or paste an IMDb link or ID like tt14688458.</p></div></div>
+  return `<div class="head"><div><h1 tabindex="-1">Add a show</h1><p class="sub">Search by name, or paste an IMDb link or ID like tt14688458.</p></div></div>
   <form class="search" id="sf"><input id="q" type="search" value="${esc(q)}" placeholder="Show name or IMDb link" autocomplete="off" aria-label="Show name or IMDb link"><button class="pri">Search</button></form>
   ${results === 'busy' ? '<p class="sub">Searching…</p>' : results === null ? '' : results.length ? results.map(resH).join('') : '<p class="empty">No matches. Try the original title or the IMDb ID.</p>'}`;
 }
 const errH = f => authErr?.form === f ? `<p class="err" role="alert">${esc(authErr.msg)}</p>` : '';
 function accountV() {
-  const head = '<div class="head"><div><h1>Account</h1>';
+  const head = '<div class="head"><div><h1 tabindex="-1">Account</h1>';
   if (!Cloud.ready) return `${head}<p class="sub">Sync isn't set up on this copy of the app.</p></div></div>`;
   const u = Cloud.user();
   if (!u) return `${head}</div></div>
@@ -368,18 +368,21 @@ function accountV() {
 }
 function render() {
   const n = waitingCount(), cur = view === 'detail' ? 'shows' : view;
+  // A sync or a check can re-render mid-action: keep what's typed, which seasons are open, and the focus (found again by id, or tag + data-*).
+  const typed = [...$('#main').querySelectorAll('input[id]:not([type=file])')].map(i => [i.id, i.value]);
+  const seen = [...$('#main').querySelectorAll('details[data-k]')].map(x => [x.dataset.k, x.open]);
+  const fe = document.activeElement, box = fe?.closest?.('#nav,#foot,#main'), ds = fe?.dataset;
+  const sel = box && (fe.id ? '#' + fe.id : fe.matches('h1') ? 'h1' : ds.act ? fe.localName + '[data-act="' + ds.act + '"]' + ['id', 'ep', 's', 'v', 't'].map(k => ds[k] != null ? `[data-${k}="${ds[k]}"]` : '').join('') : '');
   $('#nav').innerHTML = [['home', 'Home', n], ['shows', 'My shows', 0], ['add', 'Add show', 0], ['account', 'Account', 0]].map(([v, l, c]) =>
-    `<button data-act="go" data-v="${v}" aria-current="${cur === v}"><span>${l}</span>${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
+    `<button data-act="go" data-v="${v}" aria-current="${cur === v}">${l}${c ? `<span class="n">${c}</span>` : ''}</button>`).join('');
   $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
     ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
     ${installEvt ? '<button data-act="install">Install app</button>' : ''}
     <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>`;
-  // A sync or a check can re-render mid-word: keep what's typed in the fields, and the focus.
-  const typed = [...$('#main').querySelectorAll('input[id]:not([type=file])')].map(i => [i.id, i.value]);
-  const foc = document.activeElement?.matches('#main input[id]') && document.activeElement.id;
   $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV, account: accountV}[view] || homeV)();
   for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
-  if (foc) document.getElementById(foc)?.focus({preventScroll: true});
+  for (const [k, o] of seen) { const x = $(`#main details[data-k="${k}"]`); if (x) x.open = o; }
+  if (sel) box.querySelector(sel)?.focus({preventScroll: true});
   document.title = n ? `(${n}) Show Tracker` : 'Show Tracker';
   navigator.setAppBadge?.(n)?.catch(() => {});
 }
@@ -410,8 +413,8 @@ document.addEventListener('click', async ev => {
       const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0);
       syncSoon(); navigator.storage?.persist?.().catch(() => {}); go('detail', sh.id);
     }
-    else if (a === 'rmask') { confirmRm = detail; render(); }
-    else if (a === 'rmno') { confirmRm = null; render(); }
+    else if (a === 'rmask') { confirmRm = detail; render(); $('[data-act=rmno]').focus(); }
+    else if (a === 'rmno') { confirmRm = null; render(); $('[data-act=rmask]').focus(); }
     else if (a === 'rm') { delete S.shows[detail]; S.gone[detail] = Date.now(); edited(); go('shows'); }
     else if (a === 'sync') syncNow();
     else if (a === 'outask') { confirmOut = true; render(); $('[data-act=out]').focus(); }
