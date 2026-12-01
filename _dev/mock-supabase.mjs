@@ -163,7 +163,7 @@ async function file(res, p) {
   } catch { send(res, 404, {}); }
 }
 
-http.createServer(async (req, res) => {
+async function handle(req, res) {
   if (process.env.MOCK_LOG) console.log(req.method, req.url, req.headers['service-worker'] || '');
   try {
     const u = new URL(req.url, 'http://mock'), p = u.pathname;
@@ -179,7 +179,12 @@ http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, {});
     await file(res, p);
   } catch (e) { send(res, 500, {message: String(e)}); }
-}).listen(PORT, '::', () => {
+}
+
+// Loopback only, never the LAN: one listener per address localhost can resolve to.
+let up = 0;
+for (const host of ['127.0.0.1', '::1']) http.createServer(handle).listen(PORT, host, () => {
+  if (++up < 2) return;
   console.log(`mock supabase listening on http://127.0.0.1:${PORT} and http://localhost:${PORT} (repo ${ROOT})`);
   for (const u of USERS) console.log(`  user ${u.email}  ${u.password}`);
 });

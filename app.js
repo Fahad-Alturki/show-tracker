@@ -142,7 +142,7 @@ let syncSaid = 1;
 function showSync() {
   const el = $('[data-sync]'), k = syncing || !lastSync && !syncErr ? 1 : syncErr ? 2 : 3;
   if (el) el.textContent = syncTxt();
-  if (k !== syncSaid) { syncSaid = k; if (el) $('#sr').textContent = syncTxt(); }
+  if (k !== syncSaid) { syncSaid = k; const sr = $('#sr'); if (el && sr) sr.textContent = syncTxt(); } // an old cached page has no #sr
 }
 function syncSoon() { clearTimeout(syncT); syncT = setTimeout(() => { syncT = null; syncNow(); }, 2000); }
 // One sync at a time; a call during one runs it once more afterwards. Resolves true when the device and the account match.
@@ -199,8 +199,19 @@ async function addMissing(list) {
 // Start this device from a blank list. Fetches still in flight see `wipes` change and drop their show.
 function wipe() { S = ST.clean(null); wipes++; undoFn = null; q = ''; results = null; ST.save(S); }
 // Take a state written to storage by another window or the background check. Another account's list (or a blank one)
-// counts as a wipe for whatever is still in flight here.
-function adopt(d) { const n = ST.clean(d); if (n.owner !== S.owner) { wipes++; undoFn = null; q = ''; results = null; } S = n; }
+// replaces this one and counts as a wipe for whatever is still in flight here. The same account's list is merged in
+// like a backup, so an edit still waiting in this window's debounced save survives; that pending save then writes
+// the merge. No save here, or two windows would bounce saves back and forth.
+function adopt(d) {
+  const n = ST.clean(d);
+  if (n.owner !== S.owner) { wipes++; undoFn = null; q = ''; results = null; }
+  else {
+    for (const [id, r] of Object.entries(S.shows)) n.shows[id] ||= r;
+    Object.assign(n.notified, S.notified);
+    ST.apply(n, ST.merge(ST.payload(S), ST.payload(n)));
+  }
+  S = n;
+}
 // This device's list is u's from now on, even if no sync gets through. A list left by another account is dropped, never merged.
 function own(u) { if (S.owner && S.owner !== u.id) wipe(); S.owner = u.id; }
 async function signIn(email, pw) {
@@ -486,7 +497,7 @@ addEventListener('storage', e => {
   if (e.key === 'show-tracker-state') {
     let d = null; try { d = JSON.parse(e.newValue); } catch {}
     if (d && d.saved > S.saved) { adopt(d); render(); }
-  } else if (e.key === 'show-tracker-auth') render();
+  } else if (e.key === 'show-tracker-auth') { confirmOut = false; render(); } // a confirm step belongs to the session it was opened in
 });
 
 // ---------- start ----------
