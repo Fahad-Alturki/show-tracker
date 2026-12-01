@@ -177,4 +177,17 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.equal(ST.sameDoc(ST.merge({watched: {9: 1}}, d), d), false);  // the device had a tick the account lacks
 }
 
+// ---- renew: a refetched record lands only on a show that is still there, keeping its current added time
+{
+  const S = ST.clean({shows: {1: show(1, {added: 77, name: 'Old'})}});
+  const p = show(1, {name: 'New'}); delete p.added;  // pack() output has no added
+  ST.renew(S, p);
+  assert.deepEqual([S.shows[1].name, S.shows[1].added], ['New', 77]);
+  S.shows[1].added = 88;                              // a sync changed it while the fetch was out
+  ST.renew(S, show(1, {name: 'Newer', added: 5}));
+  assert.deepEqual([S.shows[1].name, S.shows[1].added], ['Newer', 88]);
+  ST.renew(S, show(2));                               // removed (or never here): stays out
+  assert.equal(S.shows[2], undefined);
+}
+
 console.log('ok');

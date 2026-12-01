@@ -35,6 +35,10 @@ self.ST = (() => {
     return r;
   }
 
+  // A refetched record (pack() output) replaces the stored one but keeps its current added time.
+  // A show removed while the fetch was out stays removed. Shared by the page and the service worker.
+  function renew(S, p) { const cur = S.shows[p.id]; if (cur) S.shows[p.id] = {...p, added: cur.added}; }
+
   // Watched is a signed time: > 0 watched at t, < 0 unwatched at |t|, so the newer action wins when devices sync.
   const isW = (S, epId) => S.watched[epId] > 0;
 
@@ -119,5 +123,5 @@ self.ST = (() => {
     try { if (self.caches) await (await caches.open('show-tracker-data')).put(KEY(), new Response(body, {headers: {'content-type': 'application/json'}})); } catch {}
     try { self.localStorage?.setItem('show-tracker-state', body); } catch {}
   }
-  return {pad, code, aired, okImg, pack, isW, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
+  return {pad, code, aired, okImg, pack, renew, isW, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
 })();

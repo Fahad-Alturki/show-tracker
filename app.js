@@ -72,17 +72,19 @@ async function addShow(id, through, added = Date.now()) {
   return sh;
 }
 async function refreshShow(sh) {
-  const full = await api('/shows/' + sh.id + '?embed=episodes'), p = full && pack(full);
-  if (p && S.shows[sh.id]) S.shows[sh.id] = {...p, added: sh.added};
+  const w = wipes, full = await api('/shows/' + sh.id + '?embed=episodes'), p = full && pack(full);
+  if (p && w === wipes) ST.renew(S, p); // a list cleared meanwhile (sign-out, other account) gets nothing from this
 }
 async function refreshAll() {
   if (busy || !hasShows()) return;
   // ponytail: ended shows re-checked weekly only; use TVmaze /updates/shows if the list grows past ~150
-  const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY);
+  const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY), w = wipes;
   busy = {done: 0, total: list.length, label: 'Checking for new episodes'}; render();
   let fails = 0;
   for (const sh of list) { try { await refreshShow(sh); } catch { fails++; } busy.done++; prog(); }
-  S.lastCheck = Date.now(); busy = null;
+  busy = null;
+  if (w !== wipes) return render(); // the list was cleared meanwhile: this check's results aren't its
+  S.lastCheck = Date.now();
   const f = ST.fresh(S); for (const x of f) S.notified[x.e.id] = 1;
   save(); render(); notify(f);
   if (fails) toast(fails === list.length ? "Couldn't reach TVmaze. Check your connection." : `Couldn't update ${fails} show${fails > 1 ? 's' : ''}; they'll be retried next check.`);
@@ -156,19 +158,25 @@ function syncNow() {
 async function syncOnce() {
   try {
     for (let i = 0; i < 3; i++) {
-      const remote = await Cloud.pull(), u = Cloud.user(); // S is read only after this await, so no edit is missed
+      const u = Cloud.user();
       if (!u) throw new Cloud.SignedOut();
-      if (S.owner && S.owner !== u.id) wipe(); // another tab signed in as someone else: their list is never merged
+      // Another tab can switch accounts while a call is out: its answer is u's only if u is still the one signed in.
+      const still = () => { if (Cloud.user()?.id !== u.id) throw new Cloud.SignedOut(); };
+      own(u); // from here this list is u's, even if the account changes while the pull is out
+      const remote = await Cloud.pull(); still();
+      own(u); // S may have been reloaded from storage meanwhile. S is read only after the await, so no edit is missed.
       const merged = ST.merge(ST.payload(S), remote && remote.data), missing = ST.apply(S, merged), rev = remote ? remote.rev : 0;
-      S.owner = u.id;
       const same = remote && ST.sameDoc(merged, remote.data);
       if (!same && !await Cloud.push(merged, rev)) continue; // another device wrote first: pull again
+      still();
       S.rev = same ? rev : rev + 1; lastSync = Date.now(); syncErr = false;
       return missing.map(id => [id, merged.shows[id]]);
     }
     throw new Error('sync kept colliding');
   } catch (e) {
-    if (e instanceof Cloud.SignedOut) toast('Your session ended. Sign in again to sync.'); else syncErr = true;
+    if (!(e instanceof Cloud.SignedOut)) syncErr = true;
+    else if (Cloud.user()) return syncOnce(); // the account changed mid-sync: start over as the one signed in now
+    else toast('Your session ended. Sign in again to sync.');
     return false;
   } finally { save(); }
 }
@@ -184,19 +192,24 @@ async function addMissing(list) {
 }
 // Start this device from a blank list. Fetches still in flight see `wipes` change and drop their show.
 function wipe() { S = ST.clean(null); wipes++; undoFn = null; ST.save(S); }
+// This device's list is u's from now on, even if no sync gets through. A list left by another account is dropped, never merged.
+function own(u) { if (S.owner && S.owner !== u.id) wipe(); S.owner = u.id; }
 async function signIn(email, pw) {
   const u = await Cloud.signIn(email, pw);
   if (!u) throw new Error("Couldn't sign in. Try again.");
-  if (S.owner && S.owner !== u.id) wipe(); // a list left by another account is never merged
+  own(u); ST.save(S);
   syncNow();
 }
 async function signOut() {
-  if (!await syncNow()) {
+  let ok = await syncNow();
+  while (ok && syncT) { clearTimeout(syncT); syncT = null; ok = await syncNow(); } // an edit made meanwhile goes up first
+  if (!ok) {
     if (Cloud.user()) toast("Can't reach sync. Sign out when you're back online so your latest changes aren't lost."); // else: session ended, already said
     confirmOut = false; render(); return;
   }
-  clearTimeout(syncT); syncT = null;
-  await Cloud.signOut(); wipe(); confirmOut = false; render();
+  const p = Cloud.signOut(); // the session is dropped before its first await, so no sync can start after this
+  wipe(); confirmOut = false; render();
+  await p;
 }
 
 // ---------- edits ----------
