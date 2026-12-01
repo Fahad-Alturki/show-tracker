@@ -1,7 +1,7 @@
 // Show Tracker service worker: offline shell, background episode checks, notification clicks.
 importScripts('core.js');
 const SHELL = 'st-shell-v2';
-const FILES = ['./', './index.html', './core.js', './config.js', './sync.js', './app.js', './manifest.webmanifest',
+const FILES = ['./', './index.html', './privacy.html', './core.js', './config.js', './sync.js', './app.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
 

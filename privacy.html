@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Privacy · Show Tracker</title>
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format('woff2')}
+@font-face{font-family:Inter;font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter-latin.woff2) format('woff2')}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121317);--ink:light-dark(#121317,#f1f1ee);--mute:light-dark(#5d6068,#a3a6ad);--blue:light-dark(#2350ff,#8098ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:24px 16px 56px}
+h1,h2{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4vw,46px)}
+h2{font-size:26px;border-bottom:2px solid var(--ink);padding-bottom:6px;margin:32px 0 12px}
+p,ul{margin:0 0 12px}
+ul{padding-left:22px}
+li{margin-bottom:4px}
+.sub{color:var(--mute);margin:6px 0 20px}
+a{color:var(--blue)}
+a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">Back to Show Tracker</a></p>
+<h1>Privacy</h1>
+<p class="sub">Last updated 1 December 2026</p>
+<p>Show Tracker is a personal, invite-only app, not a company. It is run by the person who invited you. This page says what it keeps and who receives what.</p>
+
+<h2>What your account holds</h2>
+<p>In Supabase's database:</p>
+<ul>
+<li>your email address</li>
+<li>your password, which Supabase stores only as a one-way hash, so no one can read it</li>
+<li>the TVmaze ids of the shows you follow, and the episodes you marked watched or unwatched, each with the time of the change</li>
+</ul>
+<p>Supabase also keeps its own sign-in records, such as time, IP address and browser, for security.</p>
+
+<h2>What stays on your device</h2>
+<p>In your browser's storage. The app uses no cookies.</p>
+<ul>
+<li>your list, and the episode lists and posters copied from TVmaze</li>
+<li>which new-episode alerts were already shown</li>
+<li>your sign-in token</li>
+</ul>
+<p>Signing out removes your list and your sign-in token from that device.</p>
+
+<h2>Who receives what</h2>
+<ul>
+<li><strong>Supabase</strong> hosts the accounts and the synced lists.</li>
+<li><strong>TVmaze</strong>: the app fetches episode data and posters straight from TVmaze. TVmaze sees your device's IP address and which shows are fetched, but never your account or your email.</li>
+<li><strong>GitHub Pages</strong> serves the site's files and sees your IP address, like any web host.</li>
+</ul>
+
+<h2>What is not done</h2>
+<p>No cookies, no analytics, no ads, no tracking. Nothing is sold or shared beyond what is listed here.</p>
+
+<h2>Who can see your data</h2>
+<p>You can. The person who runs the app can see the account database, with emails and lists, in the Supabase dashboard. Nobody else.</p>
+
+<h2>Keeping and deleting</h2>
+<p>Your account is kept until you ask the person who invited you to delete it. Deleting it removes your email and your synced list.</p>
+<p>If you are not signed in, nothing leaves your device except the requests to TVmaze.</p>
+
+<p><a href="./">Back to Show Tracker</a></p>
+</main>
+</body>
+</html>

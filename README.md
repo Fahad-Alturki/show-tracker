@@ -1,2 +1,69 @@
-# show-tracker
-an application for tracking favorite shows
+# Show Tracker
+
+A small app for keeping track of the TV shows you follow. Add a show, tick off episodes as you watch them, and see what is ready to watch and what airs next. It runs in the browser, installs like an app, and needs no build step. It is free and invite-only.
+
+Live: https://fahad-alturki.github.io/show-tracker/
+
+## Features
+
+- Follow shows, with posters.
+- Home shows what is ready to watch, then what is coming up.
+- New-episode alerts, where the browser allows them.
+- Optional invite-only accounts: sign in and your list syncs across devices. Signed out, it works as a device-only app.
+- Works offline.
+
+## How it works
+
+A static PWA served by GitHub Pages. Episode data and posters come from the TVmaze API. Accounts and sync use Supabase Auth plus one row-level-secured table, `profiles`, with one row per user. Data model: `{shows: {id: ±time}, watched: {episodeId: ±time}}`, where a positive time means added or watched, a negative one removed or unwatched, and a merge keeps the newer entry for each id.
+
+## One-time Supabase setup
+
+Skip this and the app still works, device-only.
+
+1. Create a free project at supabase.com.
+2. SQL Editor: run `supabase/schema.sql`.
+3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" and "Confirm email", and set the minimum password length to 12.
+4. Authentication → Users → Add user, with Auto Confirm, for each person.
+5. Put the Project URL and the publishable key (`sb_publishable_...`) in `config.js`, and add the project's origin (`https://<project>.supabase.co`) to `connect-src` in the CSP meta tag in `index.html`.
+
+Inviting someone later is step 4, then send them the site link and a starting password. They can change it under Account. To remove someone, delete their row under Authentication → Users; their synced list goes with them.
+
+## Security notes
+
+- The publishable key is public by design. Row-level security is what protects the data: a signed-in user can reach only their own row, and signed-out requests get nothing.
+- Never put the secret (service) key in the repo.
+- The CSP is a meta tag (GitHub Pages cannot set headers). It allows scripts only from this site, no inline scripts, and connections only to TVmaze and your Supabase project.
+- No third-party scripts. Fonts are self-hosted.
+- Supabase stores passwords as one-way hashes.
+
+## Free plan
+
+Supabase pauses a free project after about a week with little use. It sends a warning email first. Resume it with one click in the dashboard; nothing is lost. Meanwhile the app keeps working on the device and catches up later.
+
+## Local development
+
+From the repo folder:
+
+    python -m http.server 8080
+
+Open http://127.0.0.1:8080/. To run the data-layer checks:
+
+    node test.mjs
+
+It prints `ok` when they pass.
+
+## Files
+
+- `index.html`: the page, styles and CSP.
+- `app.js`: the interface.
+- `core.js`: data layer shared by the page and the service worker.
+- `sync.js`: Supabase sign-in and sync over plain `fetch`.
+- `config.js`: Supabase project URL and publishable key.
+- `sw.js`: service worker: offline shell, background episode checks, notification clicks.
+- `privacy.html`: the privacy page.
+- `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: install metadata and icons.
+- `fonts/`: self-hosted Barlow Condensed and Inter.
+- `supabase/schema.sql`: the table, its row-level security and its trigger.
+- `test.mjs`: data-layer checks.
+
+Episode data and posters: TVmaze (CC BY-SA). See the [privacy page](privacy.html).

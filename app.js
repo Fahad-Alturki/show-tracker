@@ -378,7 +378,7 @@ function render() {
   $('#foot').innerHTML = `${progH()}<div>${esc(checkedTxt())}${alertsTxt() ? '<br>' + esc(alertsTxt()) : ''}</div>
     ${hasShows() ? `<button data-act="refresh"${busy ? ' disabled' : ''}>Check now</button>` : ''}
     ${installEvt ? '<button data-act="install">Install app</button>' : ''}
-    <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA)</div>`;
+    <div>Episode data and posters: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a> (CC BY-SA) · <a href="privacy.html">Privacy</a></div>`;
   $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV, account: accountV}[view] || homeV)();
   for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
   for (const [k, o] of seen) { const x = $(`#main details[data-k="${k}"]`); if (x) x.open = o; }
