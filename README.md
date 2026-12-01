@@ -1,6 +1,6 @@
 # Show Tracker
 
-A small app for keeping track of the TV shows you follow. Add a show, tick off episodes as you watch them, and see what is ready to watch and what airs next. It runs in the browser, installs like an app, and needs no build step. It is free and invite-only.
+A small app for keeping track of the TV shows you follow. Add a show, tick off episodes as you watch them, and see what is ready to watch and what airs next. It runs in the browser, installs like an app, and needs no build step. It is free. Anyone can open it and use it on their own device without an account; accounts are invite-only.
 
 Live: https://fahad-alturki.github.io/show-tracker/
 
@@ -22,11 +22,11 @@ Skip this and the app still works, device-only.
 
 1. Create a free project at supabase.com.
 2. SQL Editor: run `supabase/schema.sql`.
-3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" and "Confirm email", and set the minimum password length to 12.
-4. Authentication → Users → Add user, with Auto Confirm, for each person.
-5. Put the Project URL and the publishable key (`sb_publishable_...`) in `config.js`, and add the project's origin (`https://<project>.supabase.co`) to `connect-src` in the CSP meta tag in `index.html`.
+3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" and "Confirm email", and set the minimum password length to 12. Dashboard labels can move between Supabase versions; look for the same setting by name.
+4. Authentication → Users → Add user, with Auto Confirm, for each person. Each starting password must be at least 12 characters.
+5. Open Project Settings → API Keys and copy the Project URL and the publishable key (`sb_publishable_...`; never the secret key). Put them in `config.js` as `supabaseUrl` and `supabaseKey`, and add the project's origin (`https://<project>.supabase.co`) to `connect-src` in the CSP meta tag in `index.html`.
 
-Inviting someone later is step 4, then send them the site link and a starting password. They can change it under Account. To remove someone, delete their row under Authentication → Users; their synced list goes with them.
+Inviting someone later is step 4, then send them the site link and their starting password (at least 12 characters). They can change it under Account. To remove someone, delete their row under Authentication → Users; their synced list goes with them.
 
 ## Security notes
 
@@ -38,7 +38,7 @@ Inviting someone later is step 4, then send them the site link and a starting pa
 
 ## Free plan
 
-Supabase pauses a free project after about a week with little use. It sends a warning email first. Resume it with one click in the dashboard; nothing is lost. Meanwhile the app keeps working on the device and catches up later.
+Supabase pauses a free project after about a week with little use. It sends a warning email first. A paused project can be resumed from the dashboard, and Supabase keeps paused projects restorable for a limited time (see their docs), so resume it before that runs out. Meanwhile the app keeps working on the device and catches up later.
 
 ## Local development
 
@@ -66,4 +66,4 @@ It prints `ok` when they pass.
 - `supabase/schema.sql`: the table, its row-level security and its trigger.
 - `test.mjs`: data-layer checks.
 
-Episode data and posters: TVmaze (CC BY-SA). See the [privacy page](privacy.html).
+Episode data and posters: TVmaze (CC BY-SA). See the [privacy page](https://fahad-alturki.github.io/show-tracker/privacy.html).

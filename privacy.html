@@ -30,30 +30,30 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 <p><a href="./">Back to Show Tracker</a></p>
 <h1>Privacy</h1>
 <p class="sub">Last updated 1 December 2026</p>
-<p>Show Tracker is a personal, invite-only app, not a company. It is run by the person who invited you. This page says what it keeps and who receives what.</p>
+<p>Show Tracker is a personal app, not a company. Anyone can open the site and use it on their own device without an account; accounts are invite-only. If you have an account, the app is run by the person who invited you. This page says what it keeps and who receives what.</p>
 
 <h2>What your account holds</h2>
 <p>In Supabase's database:</p>
 <ul>
 <li>your email address</li>
 <li>your password, which Supabase stores only as a one-way hash, so no one can read it</li>
-<li>the TVmaze ids of the shows you follow, and the episodes you marked watched or unwatched, each with the time of the change</li>
+<li>the TVmaze ids of the shows you follow, and the episodes you marked watched or unwatched, each with the time of the change; a show you remove stays in the list as a removal with its time, so the removal reaches your other devices</li>
 </ul>
 <p>Supabase also keeps its own sign-in records, such as time, IP address and browser, for security.</p>
 
 <h2>What stays on your device</h2>
 <p>In your browser's storage. The app uses no cookies.</p>
 <ul>
-<li>your list, and the episode lists and posters copied from TVmaze</li>
+<li>your list, the episode lists copied from TVmaze, and links to posters (your browser loads the posters from TVmaze when they are shown)</li>
 <li>which new-episode alerts were already shown</li>
-<li>your sign-in token</li>
+<li>if you are signed in, your account's email and user id, and your sign-in tokens</li>
 </ul>
-<p>Signing out removes your list and your sign-in token from that device.</p>
+<p>Signing out removes your list, your email and user id, and your sign-in tokens from that device.</p>
 
 <h2>Who receives what</h2>
 <ul>
 <li><strong>Supabase</strong> hosts the accounts and the synced lists.</li>
-<li><strong>TVmaze</strong>: the app fetches episode data and posters straight from TVmaze. TVmaze sees your device's IP address and which shows are fetched, but never your account or your email.</li>
+<li><strong>TVmaze</strong>: the app fetches episode data straight from TVmaze, and your browser loads posters from it. TVmaze sees your device's IP address, which shows are fetched, and what you type into the Add show search. It never sees your account or your email.</li>
 <li><strong>GitHub Pages</strong> serves the site's files and sees your IP address, like any web host.</li>
 </ul>
 
@@ -61,11 +61,11 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 <p>No cookies, no analytics, no ads, no tracking. Nothing is sold or shared beyond what is listed here.</p>
 
 <h2>Who can see your data</h2>
-<p>You can. The person who runs the app can see the account database, with emails and lists, in the Supabase dashboard. Nobody else.</p>
+<p>You can. The person who runs the app can see the account database, with emails and lists, in the Supabase dashboard. No one else is given access. Supabase, which hosts the database, can reach it as part of running its service.</p>
 
 <h2>Keeping and deleting</h2>
 <p>Your account is kept until you ask the person who invited you to delete it. Deleting it removes your email and your synced list.</p>
-<p>If you are not signed in, nothing leaves your device except the requests to TVmaze.</p>
+<p>If you are not signed in, nothing leaves your device except requests to TVmaze and loading the app's own files from GitHub Pages.</p>
 
 <p><a href="./">Back to Show Tracker</a></p>
 </main>
