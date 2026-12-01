@@ -41,6 +41,9 @@ self.ST = (() => {
 
   // Watched is a signed time: > 0 watched at t, < 0 unwatched at |t|, so the newer action wins when devices sync.
   const isW = (S, epId) => S.watched[epId] > 0;
+  // The time for a new stamp on a key whose current stamp is `prev` (sign applied by the caller): now, or just past `prev`
+  // when a device whose clock runs ahead wrote it, so the newest action still wins.
+  const stamp = prev => Math.max(Date.now(), Math.abs(prev || 0) + 1);
 
   // Aired, unwatched episodes nobody was told about yet.
   function fresh(S, now = Date.now()) {
@@ -64,8 +67,7 @@ self.ST = (() => {
     const shows = {};
     for (const [k, r] of Object.entries(obj(x.shows))) { const s = cleanShow(r); if (s && String(s.id) === k) shows[k] = s; }
     return {v: 2, shows, watched: stamps(x.watched), notified: stamps(x.notified, true), gone: stamps(x.gone, true),
-      lastCheck: num(x.lastCheck), saved: num(x.saved), owner: typeof x.owner === 'string' ? x.owner : null,
-      rev: Number.isSafeInteger(x.rev) && x.rev >= 0 ? x.rev : 0};
+      lastCheck: num(x.lastCheck), saved: num(x.saved), owner: typeof x.owner === 'string' ? x.owner : null};
   }
 
   // What gets synced: shows as +added (or -removedAt when the removal is newer) and the watched stamps.
@@ -123,5 +125,5 @@ self.ST = (() => {
     try { if (self.caches) await (await caches.open('show-tracker-data')).put(KEY(), new Response(body, {headers: {'content-type': 'application/json'}})); } catch {}
     try { self.localStorage?.setItem('show-tracker-state', body); } catch {}
   }
-  return {pad, code, aired, okImg, pack, renew, isW, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
+  return {pad, code, aired, okImg, pack, renew, isW, stamp, fresh, clean, payload, merge, sameDoc, apply, lines, load, save};
 })();

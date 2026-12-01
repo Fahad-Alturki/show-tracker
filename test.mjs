@@ -1,5 +1,7 @@
 // Run with: node test.mjs
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
 globalThis.self = globalThis;
 await import('./core.js');
 const ST = globalThis.ST;
@@ -8,6 +10,15 @@ const ep = (id, over = {}) => ({id, s: 1, n: 1, t: 'Pilot', a: '2020-01-01T00:00
 const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status: 'Running', net: 'HBO', year: '2020',
   img: 'https://static.tvmaze.com/a.jpg', imgL: 'https://static.tvmaze.com/b.jpg', url: 'https://www.tvmaze.com/shows/' + id,
   eps: [ep(100 + id)], fetched: 5, added: 10, ...over});
+
+// ---- stamp: a new stamp is now, or just past the key's current one when a clock running ahead wrote that
+{
+  const t0 = Date.now(), ahead = t0 + 864e5;
+  for (const prev of [undefined, 0, 5, -5]) { const t = ST.stamp(prev); assert.ok(t >= t0 && t <= Date.now()); }
+  assert.equal(ST.stamp(ahead), ahead + 1);    // unwatching a tick stamped in the future still wins
+  assert.equal(ST.stamp(-ahead), ahead + 1);   // and so does re-watching after a future unwatch
+  assert.ok(Math.abs(ST.merge({watched: {1: ahead}}, {watched: {1: -ST.stamp(ahead)}}).watched[1]) > ahead);
+}
 
 // ---- isW + fresh
 {
@@ -21,7 +32,7 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
 
 // ---- clean
 {
-  const blank = {v: 2, shows: {}, watched: {}, notified: {}, gone: {}, lastCheck: 0, saved: 0, owner: null, rev: 0};
+  const blank = {v: 2, shows: {}, watched: {}, notified: {}, gone: {}, lastCheck: 0, saved: 0, owner: null};
   for (const junk of [null, undefined, 'x', 42, [], {}]) assert.deepEqual(ST.clean(junk), blank);
 
   const v1 = {v: 1, lastCheck: 7, saved: 8, notified: {9: 1},
@@ -34,7 +45,7 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual(c.shows[5].eps.map(e => e.id), [1]);
   assert.deepEqual(c.watched, {5: 1});
   assert.deepEqual(c.notified, {9: 1});
-  assert.deepEqual([c.lastCheck, c.saved, c.owner, c.rev, c.gone], [7, 8, null, 0, {}]);
+  assert.deepEqual([c.lastCheck, c.saved, c.owner, c.gone], [7, 8, null, {}]);
   assert.deepEqual(ST.clean(c), c);  // idempotent
 
   // key and id must be the same positive integer
@@ -64,9 +75,9 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual(m.gone, {1: 5});
   assert.deepEqual(m.notified, {1: 1});
 
-  // owner + rev
-  assert.deepEqual([ST.clean({owner: 'u1', rev: 3})].map(x => [x.owner, x.rev])[0], ['u1', 3]);
-  for (const rev of [-1, 1.5, '2', null]) assert.equal(ST.clean({rev}).rev, 0);
+  // owner; an older state's rev field still loads and is dropped
+  const o = ST.clean({owner: 'u1', rev: 3});
+  assert.deepEqual([o.owner, 'rev' in o], ['u1', false]);
   assert.equal(ST.clean({owner: 5}).owner, null);
 }
 
@@ -188,6 +199,73 @@ const show = (id, over = {}) => ({id, name: 'Show ' + id, imdb: 'tt123', status:
   assert.deepEqual([S.shows[1].name, S.shows[1].added], ['Newer', 88]);
   ST.renew(S, show(2));                               // removed (or never here): stays out
   assert.equal(S.shows[2], undefined);
+}
+
+// ---- sw.js check(): the page's edits made while it runs survive, and a wiped or switched list gets nothing from it
+{
+  const aired = '2020-01-01T00:00:00Z';
+  const tvEp = (id, n) => ({id, season: 1, number: n, name: 'E' + n, airstamp: aired});
+  const tv = (id, name, eps) => ({id, name, status: 'Running', url: 'https://www.tvmaze.com/shows/' + id, _embedded: {episodes: eps}});
+  const rec = (id, added, epIds) => ({id, name: 'Old ' + id, status: 'Running', url: '', eps: epIds.map((e, i) => ({id: e, s: 1, n: i + 1, t: 'E', a: aired})), fetched: 1, added});
+  const file = f => readFileSync(new URL(f.replace(/\?.*/, ''), import.meta.url), 'utf8'); // core.js?v=2 -> core.js
+
+  // One service worker run in its own context. `during(state)` returns the state the page writes while the check is fetching (or nothing).
+  async function run(state, during) {
+    const store = new Map(), handlers = {}, shown = [], KEY = 'http://x/state.json';
+    const g = {
+      Response, URL, location: {href: 'http://x/sw.js'}, setTimeout: f => setTimeout(f, 0),
+      caches: {open: async () => ({match: async k => store.has(k) ? new Response(store.get(k)) : undefined,
+        put: async (k, r) => { store.set(k, await r.text()); }, addAll: async () => {}}), keys: async () => [], delete: async () => true},
+      registration: {showNotification: async (t, o) => { shown.push(o.body); }},
+      clients: {}, addEventListener: (t, f) => { handlers[t] = f; },
+    };
+    g.self = g;
+    vm.createContext(g);
+    g.importScripts = f => vm.runInContext(file(f), g);
+    vm.runInContext(file('sw.js'), g);
+    store.set(KEY, JSON.stringify(state));
+    let first = true;
+    g.fetch = async url => {
+      const id = +url.match(/shows\/(\d+)/)[1];
+      if (first) { first = false; const s = during(JSON.parse(store.get(KEY))); if (s) store.set(KEY, JSON.stringify(s)); }
+      return new Response(JSON.stringify(tv(id, 'New ' + id, id === 1 ? [tvEp(11, 1), tvEp(12, 2), tvEp(14, 3)] : [tvEp(21, 1)])));
+    };
+    let p; handlers.periodicsync({tag: 'check-episodes', waitUntil: x => { p = x; }}); await p;
+    return {S: JSON.parse(store.get(KEY)), shown};
+  }
+  const base = () => ({v: 2, shows: {1: rec(1, 10, [11, 12]), 2: rec(2, 20, [21])}, watched: {11: 5}, notified: {11: 1, 12: 1, 21: 1},
+    gone: {}, lastCheck: 0, saved: 1, owner: 'A'});
+
+  // a) page ticks 12, removes show 2 and a sync changes show 1's added while the check runs
+  {
+    const {S, shown} = await run(base(), s => { s.watched[12] = 777; delete s.shows[2]; s.gone[2] = 50; s.shows[1].added = 99; s.saved = 2; return s; });
+    assert.equal(S.watched[12], 777, 'tick made during the check survives');
+    assert.equal(S.shows[2], undefined, 'show removed during the check stays removed');
+    assert.equal(S.gone[2], 50);
+    assert.equal(S.shows[1].name, 'New 1', 'refreshed record applied');
+    assert.equal(S.shows[1].added, 99, 'current added kept');
+    assert.equal(S.notified[14], 1, 'new episode marked notified');
+    assert.ok(S.lastCheck > 0);
+    assert.equal(S.owner, 'A');
+    assert.deepEqual(shown, ['New 1 S01E03 "E3" is out.']);
+  }
+  // b) page signs out (blank list) while the check runs
+  {
+    const {S, shown} = await run(base(), () => ({v: 2, shows: {}, watched: {}, notified: {}, gone: {}, lastCheck: 0, saved: 3, owner: null}));
+    assert.deepEqual([Object.keys(S.shows), S.owner, shown], [[], null, []], 'wiped list stays wiped, no alert');
+  }
+  // c) page signs in as another account (its own list, with show 1) while the check runs
+  {
+    const other = {v: 2, shows: {1: rec(1, 5, [11])}, watched: {}, notified: {}, gone: {}, lastCheck: 0, saved: 4, owner: 'B'};
+    const {S, shown} = await run(base(), () => other);
+    assert.deepEqual(S, other, "another account's list is left exactly as it is");
+    assert.deepEqual(shown, []);
+  }
+  // d) nothing changes meanwhile
+  {
+    const {S, shown} = await run(base(), () => null);
+    assert.deepEqual([S.shows[1].name, S.shows[1].added, S.shows[2].name, S.notified[14], shown.length], ['New 1', 10, 'New 2', 1, 1]);
+  }
 }
 
 console.log('ok');

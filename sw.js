@@ -1,11 +1,13 @@
 // Show Tracker service worker: offline shell, background episode checks, notification clicks.
-importScripts('core.js');
+importScripts('core.js?v=2');
 const SHELL = 'st-shell-v2';
-const FILES = ['./', './index.html', './privacy.html', './core.js', './config.js', './sync.js', './app.js', './manifest.webmanifest',
+// The scripts carry the same ?v= as index.html: bump both on a release, so a cached old copy is never mixed with new files.
+const FILES = ['./', './index.html', './privacy.html', './core.js?v=2', './config.js?v=2', './sync.js?v=2', './app.js?v=2', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
 
-self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+// cache: 'reload' skips the HTTP cache (GitHub Pages sends max-age=600), so the precache holds this release's files.
+self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('st-shell-') && k !== SHELL) await caches.delete(k);
   await self.clients.claim();

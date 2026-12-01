@@ -115,10 +115,11 @@ details.season>button{margin-bottom:10px}
 .res .poster{padding:4px}
 .res .poster .t{font-size:11px}
 .filebtn{position:relative}
-.filebtn input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.filebtn input,.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;font-size:14px;width:max-content;max-width:min(92vw,560px);z-index:9;display:flex;gap:12px;align-items:center}
 .toast:empty{display:none}
 .toast button{min-height:34px;background:none;border-color:color-mix(in srgb,var(--bg) 50%,transparent);color:var(--bg)}
+.credit{display:none}
 @media(max-width:760px){
 .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
 .side{height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 16px 10px;gap:8px 12px;z-index:5}
@@ -127,6 +128,7 @@ details.season>button{margin-bottom:10px}
 .nav{position:fixed;left:0;right:0;bottom:0;flex-direction:row;gap:4px;background:var(--side);padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #24262e;z-index:6}
 .nav button{flex:1;justify-content:center;font-size:14px;min-height:48px;padding:0 6px}
 .foot{display:none}
+.credit{display:block;margin-top:40px;font-size:13px}
 main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
 .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 .row{grid-template-columns:72px 40px minmax(0,1fr)}
@@ -152,8 +154,9 @@ main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
   <main id="main"></main>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="core.js"></script>
-<script src="config.js"></script><script src="sync.js"></script>
-<script src="app.js"></script>
+<div class="sr-only" id="sr" role="status"></div>
+<script src="core.js?v=2"></script>
+<script src="config.js?v=2"></script><script src="sync.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

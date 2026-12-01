@@ -22,7 +22,7 @@ Skip this and the app still works, device-only.
 
 1. Create a free project at supabase.com.
 2. SQL Editor: run `supabase/schema.sql`.
-3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" and "Confirm email", and set the minimum password length to 12. Dashboard labels can move between Supabase versions; look for the same setting by name.
+3. Authentication → Sign In / Providers: turn off "Allow new users to sign up" and "Confirm email", make sure anonymous sign-ins are off, and set the minimum password length to 12. Dashboard labels can move between Supabase versions; look for the same setting by name.
 4. Authentication → Users → Add user, with Auto Confirm, for each person. Each starting password must be at least 12 characters.
 5. Open Project Settings → API Keys and copy the Project URL and the publishable key (`sb_publishable_...`; never the secret key). Put them in `config.js` as `supabaseUrl` and `supabaseKey`, and add the project's origin (`https://<project>.supabase.co`) to `connect-src` in the CSP meta tag in `index.html`.
 
@@ -35,6 +35,8 @@ Inviting someone later is step 4, then send them the site link and their startin
 - The CSP is a meta tag (GitHub Pages cannot set headers). It allows scripts only from this site, no inline scripts, and connections only to TVmaze and your Supabase project.
 - No third-party scripts. Fonts are self-hosted.
 - Supabase stores passwords as one-way hashes.
+- Turn on MFA (two-factor sign-in) for the GitHub and Supabase accounts.
+- Never enable GitHub Pages on another repo of this account: all project sites share the fahad-alturki.github.io origin and could read the sign-in token. Move to a custom domain first if you need another site.
 
 ## Free plan
 
@@ -52,6 +54,8 @@ Open http://127.0.0.1:8080/. To run the data-layer checks:
 
 It prints `ok` when they pass.
 
+Sync is checked against a local stand-in for Supabase: `node _dev/sync-check.mjs` prints `ok`, and `node _dev/mock-supabase.mjs` serves the app with working sign-in at http://127.0.0.1:8787/ and prints two test logins (new passwords on every start).
+
 ## Files
 
 - `index.html`: the page, styles and CSP.
@@ -64,6 +68,7 @@ It prints `ok` when they pass.
 - `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png`: install metadata and icons.
 - `fonts/`: self-hosted Barlow Condensed and Inter.
 - `supabase/schema.sql`: the table, its row-level security and its trigger.
-- `test.mjs`: data-layer checks.
+- `test.mjs`: data-layer and service-worker checks.
+- `_dev/`: the local Supabase stand-in and the sync checks (not published: GitHub Pages skips `_` folders).
 
 Episode data and posters: TVmaze (CC BY-SA). See the [privacy page](https://fahad-alturki.github.io/show-tracker/privacy.html).
