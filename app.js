@@ -85,8 +85,9 @@ async function refreshShow(sh) {
 }
 async function refreshAll() {
   if (busy || !hasShows()) return;
+  // Skips shows fetched in the last 10 minutes (a new device's first check, a minute after loading them all, costs nothing).
   // ponytail: ended shows re-checked weekly only; use TVmaze /updates/shows if the list grows past ~150
-  const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY), w = wipes;
+  const list = Object.values(S.shows).filter(sh => Date.now() - sh.fetched > (sh.status === 'Ended' ? 7 * DAY : 10 * 6e4)), w = wipes;
   busy = {done: 0, total: list.length, label: 'Checking for new episodes'}; render();
   let fails = 0;
   const b = busy;
@@ -144,7 +145,7 @@ function edited() { save(); syncSoon(); } // the user changed the list (sync's o
 // ---------- sync ----------
 // The account holds the payload (shows and ticks as ±time). A sync merges it with this device's and pushes the union.
 let syncing = null, again = false, syncErr = false, lastSync = 0, syncT = null, wipes = 0;
-const fetching = new Set();
+const fetching = new Set(), missing = new Map(); // missing: shows the last sync listed that this device couldn't load yet (id -> t)
 const syncTxt = () => syncing || !lastSync && !syncErr ? 'Syncing…' : syncErr ? "Can't reach sync, saved on this device" : 'Synced ' + ago(lastSync);
 // Screen readers hear the status through the one persistent #sr live region, only when the state changes
 // (1 syncing, 2 can't reach, 3 synced) while the Account view shows it.
@@ -163,7 +164,7 @@ function syncNow() {
     let got;
     try { do { again = false; got = await syncOnce(); } while (got && again); } finally { syncing = null; }
     render();
-    if (got) addMissing(got);
+    if (got) { missing.clear(); for (const [id, t] of got) missing.set(id, t); addMissing(got); }
     return !!got;
   })();
   showSync();
@@ -213,14 +214,14 @@ async function addMissing(list) {
   if (b && busy === b) { busy = null; render(); }
 }
 // Start this device from a blank list. Fetches still in flight see `wipes` change and drop their show.
-function wipe() { S = ST.clean(null); wipes++; undoFn = null; q = ''; results = null; ST.save(S); }
+function wipe() { S = ST.clean(null); wipes++; undoFn = null; q = ''; results = null; missing.clear(); ST.save(S); }
 // Take a state written to storage by another window or the background check. Another account's list (or a blank one)
 // replaces this one and counts as a wipe for whatever is still in flight here. The same account's list is merged in
 // like a backup, so an edit still waiting in this window's debounced save survives; that pending save then writes
 // the merge. No save here, or two windows would bounce saves back and forth.
 function adopt(d) {
   const n = ST.clean(d);
-  if (n.owner !== S.owner) { wipes++; undoFn = null; q = ''; results = null; }
+  if (n.owner !== S.owner) { wipes++; undoFn = null; q = ''; results = null; missing.clear(); }
   else ST.absorb(n, S);
   S = n;
 }
@@ -333,7 +334,11 @@ function showsV() {
   <section><div class="sec"><h2>Backup</h2><span class="k">Move your list between phone and PC</span></div>
     <div class="acts"><button data-act="export">Download backup</button><label class="filebtn">Restore from backup<input type="file" id="restore" aria-label="Restore from backup" accept=".json,application/json"></label></div>
     <p class="sub">${Cloud.user() ? 'Your list syncs to your account. A backup is a copy you keep yourself.'
-      : "Each device keeps its own list. Restoring merges the backup into this device's list."}</p></section>`;
+      : "Each device keeps its own list. Restoring merges the backup into this device's list."}</p></section>
+  ${all.length ? `<section><div class="sec"><h2>Start over</h2></div>
+    <div class="acts">${confirmRm === 'all' ? `<button class="red" data-act="rm">Remove all ${all.length} shows</button><button data-act="rmno">Keep</button>`
+      : `<button data-act="rmask"${busy ? ' disabled' : ''}>Remove all shows</button>`}</div>
+    <p class="sub">${Cloud.user() ? 'Removes them on every device signed in to your account.' : 'Removes them from this device.'} Your ticks are kept, so a show you add again remembers what you watched.</p></section>` : ''}`;
 }
 function seasonH(sh, s) {
   const eps = sh.eps.filter(e => e.s === s), a = eps.filter(e => aired(e)), w = a.filter(e => ST.isW(S, e.id)).length;
@@ -454,9 +459,12 @@ document.addEventListener('click', async ev => {
       const sh = await addShow(id, b.dataset.t === 'all' ? 'all' : 0);
       syncSoon(); navigator.storage?.persist?.().catch(() => {}); go('detail', sh.id);
     }
-    else if (a === 'rmask') { confirmRm = detail; render(); $('[data-act=rmno]').focus(); }
+    else if (a === 'rmask') { confirmRm = view === 'detail' ? detail : 'all'; render(); $('[data-act=rmno]').focus(); }
     else if (a === 'rmno') { confirmRm = null; render(); $('[data-act=rmask]').focus(); }
-    else if (a === 'rm') { S.gone[detail] = ST.stamp(S.shows[detail]?.added); delete S.shows[detail]; edited(); go('shows'); }
+    else if (a === 'rm') { // one show (detail view) or all of them (My shows, including ones still loading); a removal syncs like any edit
+      for (const i of confirmRm === 'all' ? [...Object.keys(S.shows), ...missing.keys()] : [detail]) { S.gone[i] = ST.stamp(S.shows[i]?.added ?? missing.get(i)); delete S.shows[i]; }
+      edited(); go('shows');
+    }
     else if (a === 'sync') syncNow();
     else if (a === 'outask') { confirmOut = true; render(); $('[data-act=out],[data-act=clr]').focus(); }
     else if (a === 'outno') { confirmOut = false; render(); $('[data-act=outask]').focus(); }
