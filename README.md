@@ -9,7 +9,7 @@ Live: https://fahad-alturki.github.io/show-tracker/
 - Follow shows, with posters.
 - Home shows what is ready to watch, then what is coming up.
 - New-episode alerts, where the browser allows them.
-- Optional invite-only accounts: sign in and your list syncs across devices. Signed out, it works as a device-only app.
+- Optional invite-only accounts: sign in and your list syncs across devices on its own: when the app opens, when you switch back to it, about once a minute while it is on screen, and a second after each change. Signed out, it works as a device-only app.
 - Works offline.
 
 ## How it works

@@ -1,8 +1,8 @@
 // Show Tracker service worker: offline shell, background episode checks, notification clicks.
-importScripts('core.js?v=2');
-const SHELL = 'st-shell-v2';
+importScripts('core.js?v=3');
+const SHELL = 'st-shell-v3';
 // The scripts carry the same ?v= as index.html: bump both on a release, so a cached old copy is never mixed with new files.
-const FILES = ['./', './index.html', './privacy.html', './core.js?v=2', './config.js?v=2', './sync.js?v=2', './app.js?v=2', './manifest.webmanifest',
+const FILES = ['./', './index.html', './privacy.html', './core.js?v=3', './config.js?v=3', './sync.js?v=3', './app.js?v=3', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './fonts/barlow-condensed-700.woff2', './fonts/inter-latin.woff2'];
 

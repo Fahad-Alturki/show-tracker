@@ -50,9 +50,18 @@ async function call(path, tries = 3) {
   if (!r.ok) throw new Error('TVmaze answered ' + r.status);
   return r.json();
 }
-// One request at a time, ~0.55 s apart: TVmaze allows about 20 calls per 10 s.
-let queue = Promise.resolve();
-function api(path) { const r = queue.then(() => call(path)); queue = r.catch(() => {}).then(() => sleep(550)); return r; }
+// TVmaze allows about 20 calls per 10 s: up to 20 start at once, then each waits for the oldest start to age out.
+const starts = [];
+async function api(path) {
+  for (;;) {
+    const now = Date.now();
+    while (starts.length && now - starts[0] > 10500) starts.shift();
+    if (starts.length < 20) break;
+    await sleep(starts[0] + 10500 - now);
+  }
+  starts.push(Date.now());
+  return call(path);
+}
 async function byImdb(tt) { try { return await api('/lookup/shows?imdb=' + encodeURIComponent(tt)); } catch { return null; } }
 
 async function addShow(id, through, added = ST.stamp(S.gone[id])) {
@@ -80,8 +89,9 @@ async function refreshAll() {
   const list = Object.values(S.shows).filter(sh => sh.status !== 'Ended' || Date.now() - sh.fetched > 7 * DAY), w = wipes;
   busy = {done: 0, total: list.length, label: 'Checking for new episodes'}; render();
   let fails = 0;
-  for (const sh of list) { if (w !== wipes) break; try { await refreshShow(sh); } catch { fails++; } busy.done++; prog(); }
-  busy = null;
+  const b = busy;
+  await Promise.all(list.map(async sh => { if (w !== wipes) return; try { await refreshShow(sh); } catch { fails++; } b.done++; prog(); }));
+  if (busy === b) busy = null;
   if (w !== wipes) return render(); // the list was cleared meanwhile: this check's results aren't its
   S.lastCheck = Date.now();
   const f = ST.fresh(S); for (const x of f) S.notified[x.e.id] = 1;
@@ -144,7 +154,7 @@ function showSync() {
   if (el) el.textContent = syncTxt();
   if (k !== syncSaid) { syncSaid = k; const sr = $('#sr'); if (el && sr) sr.textContent = syncTxt(); } // an old cached page has no #sr
 }
-function syncSoon() { clearTimeout(syncT); syncT = setTimeout(() => { syncT = null; syncNow(); }, 2000); }
+function syncSoon() { clearTimeout(syncT); syncT = setTimeout(() => { syncT = null; syncNow(); }, 1000); }
 // One sync at a time; a call during one runs it once more afterwards. Resolves true when the device and the account match.
 function syncNow() {
   if (!Cloud.ready || !Cloud.user()) return Promise.resolve(false);
@@ -186,15 +196,21 @@ async function syncOnce() {
     return false;
   } finally { save(); }
 }
-// Fetched one at a time; a failure is retried next sync, since the account still lists the show.
+// Fetched together (api() keeps to TVmaze's limit), with a progress bar unless another task holds it.
+// A failure is retried next sync, since the account still lists the show.
 async function addMissing(list) {
   const w = wipes;
-  for (const [id, t] of list) {
-    if (fetching.has(id) || w !== wipes) continue;
+  list = list.filter(([id]) => !fetching.has(id));
+  if (!list.length) return;
+  const b = busy ? null : busy = {done: 0, total: list.length, label: 'Loading your shows'};
+  render();
+  await Promise.all(list.map(async ([id, t]) => {
     fetching.add(id);
-    try { await addShow(id, 0, t); render(); } catch {}
+    try { if (w === wipes) { await addShow(id, 0, t); render(); } } catch {}
     fetching.delete(id);
-  }
+    if (b) { b.done++; prog(); }
+  }));
+  if (b && busy === b) { busy = null; render(); }
 }
 // Start this device from a blank list. Fetches still in flight see `wipes` change and drop their show.
 function wipe() { S = ST.clean(null); wipes++; undoFn = null; q = ''; results = null; ST.save(S); }
@@ -286,6 +302,7 @@ function rowH({sh, e, t}) {
     <span class="chip${dd <= 0 ? ' now' : ''}">${dd === 0 ? 'Today' : esc(rel(t))}</span></div>`;
 }
 function homeV() {
+  if (!hasShows() && (busy || syncing)) return `<div class="head"><div><h1 tabindex="-1">Loading your shows…</h1></div></div>${progH()}`;
   if (!hasShows()) return `<div class="head"><div><h1 tabindex="-1">No shows yet</h1><p class="sub">Search by name or paste an IMDb link to add your first show.</p></div>
     <button class="pri" data-act="go" data-v="add">Add your first show</button></div>`;
   const tw = toWatch(), up = upcoming(), total = waitingCount();
@@ -458,7 +475,7 @@ document.addEventListener('submit', async ev => {
     const d = new FormData(f);
     authBusy = f.id; authErr = null; render();
     try {
-      if (f.id === 'signin') await signIn(d.get('email').trim(), d.get('password'));
+      if (f.id === 'signin') { await signIn(d.get('email').trim(), d.get('password')); authBusy = null; go('home'); return; } // watch the list arrive
       else { await Cloud.changePassword(d.get('new-password')); const i = $('#newpw'); if (i) i.value = ''; toast('Password changed.'); }
     } catch (e) { authErr = {form: f.id, msg: e.message}; } // Cloud's errors are written to be shown as they are
     authBusy = null; render();
@@ -488,6 +505,9 @@ document.addEventListener('visibilitychange', async () => {
   syncNow();
 });
 
+// Clicking back into a window that stayed on screen (a PC beside the phone) doesn't change visibility: catch up on focus.
+addEventListener('focus', () => { if (Date.now() - lastSync > 10e3) syncNow(); });
+
 // Another window of the app saved the list (an edit, a sync, a sign-out or sign-in) or changed the session: follow it.
 addEventListener('storage', e => {
   if (e.key === 'show-tracker-state') {
@@ -505,7 +525,7 @@ if (alertsOK()) setupBg().then(ok => { bgSync = ok; render(); });
 if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  if (Date.now() - lastSync > 5 * 6e4) syncNow();
+  if (Date.now() - lastSync > 50e3) syncNow(); // about once a minute while on screen: another device's ticks show up without a reload
   if (busy) return;
   if (hasShows() && Date.now() - S.lastCheck > 30 * 6e4) refreshAll(); else if (view === 'home') render(); else showSync();
 }, 60e3);
