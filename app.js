@@ -225,12 +225,12 @@ function adopt(d) {
   else ST.absorb(n, S);
   S = n;
 }
-// This device's list is u's from now on, even if no sync gets through. A list left by another account is dropped, never merged.
-function own(u) { if (S.owner && S.owner !== u.id) wipe(); S.owner = u.id; }
-async function signIn(email, pw, keep) {
+// This device's list is u's from now on, even if no sync gets through. A list that isn't u's (another account's, or one made
+// before signing in) is dropped, never merged: an account only ever shows its own shows, and a new one starts empty.
+function own(u) { if (S.owner !== u.id) wipe(); S.owner = u.id; }
+async function signIn(email, pw) {
   const u = await Cloud.signIn(email, pw);
   if (!u) throw new Error("Couldn't sign in. Try again.");
-  if (!S.owner && !keep) wipe(); // a list made before signing in joins the account only when asked, so a new account starts empty
   own(u); ST.save(S);
   syncNow();
 }
@@ -390,7 +390,6 @@ function accountV() {
     <form class="form" id="signin" method="post">
       <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required>
       <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
-      ${!S.owner && hasShows() ? `<label class="keep"><input type="checkbox" id="keep" name="keep"> Add the ${Object.keys(S.shows).length} shows on this device to my account. Unticked, they're cleared from this device.</label>` : ''}
       <button class="pri"${authBusy ? ' disabled' : ''}>${authBusy ? 'Signing in…' : 'Sign in'}</button>${errH('signin')}</form>
     <p class="sub">Accounts are invite-only. <a href="privacy.html">Privacy</a></p>`;
   return `${head}<p class="sub">Signed in as ${esc(u.email)}</p></div></div>
@@ -411,7 +410,7 @@ const CREDIT = 'Episode data and posters: <a href="https://www.tvmaze.com" targe
 function render() {
   const n = waitingCount(), cur = view === 'detail' ? 'shows' : view;
   // A sync or a check can re-render mid-action: keep what's typed, which seasons are open, and the focus (found again by id, or tag + data-*).
-  const typed = [...$('#main').querySelectorAll('input[id]:not([type=file])')].map(i => [i.id, i.value, i.checked]);
+  const typed = [...$('#main').querySelectorAll('input[id]:not([type=file])')].map(i => [i.id, i.value]);
   const seen = [...$('#main').querySelectorAll('details[data-k]')].map(x => [x.dataset.k, x.open]);
   const fe = document.activeElement, box = fe?.closest?.('#nav,#foot,#main'), ds = fe?.dataset;
   const sel = box && (fe.id ? '#' + fe.id : fe.matches('h1') ? 'h1' : ds.act ? fe.localName + '[data-act="' + ds.act + '"]' + ['id', 'ep', 's', 'v', 't'].map(k => ds[k] != null ? `[data-${k}="${ds[k]}"]` : '').join('') : '');
@@ -424,7 +423,7 @@ function render() {
   const key = view + ':' + detail; // a new view plays the card entrance; a redraw of the same one (tick, sync, timer) doesn't
   $('#main').toggleAttribute('data-in', key !== shown); shown = key;
   $('#main').innerHTML = ({add: addV, shows: showsV, detail: detailV, account: accountV}[view] || homeV)() + `<p class="sub credit">${CREDIT}</p>`;
-  for (const [id, v, c] of typed) { const i = document.getElementById(id); if (i) { i.value = v; i.checked = c; } }
+  for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
   for (const [k, o] of seen) { const x = $(`#main details[data-k="${k}"]`); if (x) x.open = o; }
   if (sel) box.querySelector(sel)?.focus({preventScroll: true});
   showSync();
@@ -485,7 +484,7 @@ document.addEventListener('submit', async ev => {
     const d = new FormData(f);
     authBusy = f.id; authErr = null; render();
     try {
-      if (f.id === 'signin') { await signIn(d.get('email').trim(), d.get('password'), d.get('keep') === 'on'); authBusy = null; go('home'); return; } // watch the list arrive
+      if (f.id === 'signin') { await signIn(d.get('email').trim(), d.get('password')); authBusy = null; go('home'); return; } // watch the list arrive
       else { await Cloud.changePassword(d.get('new-password')); const i = $('#newpw'); if (i) i.value = ''; toast('Password changed.'); }
     } catch (e) { authErr = {form: f.id, msg: e.message}; } // Cloud's errors are written to be shown as they are
     authBusy = null; render();
